@@ -14,6 +14,7 @@ export class Hud {
     this.compass = $('compass');
     this.compassNeedle = $('compass-needle');
     this.compassDistance = $('compass-distance');
+    this.compassRise = $('compass-rise');
     this.hint = $('hint');
     this.toastEl = $('toast');
     this.crosshair = $('crosshair');
@@ -60,11 +61,12 @@ export class Hud {
     if (this.lowStack) this.lowStack.classList.toggle('on', active);
   }
 
-  setCompass(bearing, distance, active) {
+  setCompass(bearing, distance, active, rise) {
     if (!this.compass) return;
     this.compass.classList.toggle('hidden', !active);
     if (this.compassNeedle) this.compassNeedle.style.transform = `rotate(${bearing.toFixed(1)}deg)`;
     if (this.compassDistance) this.compassDistance.textContent = Math.round(distance) + 'm';
+    if (this.compassRise) this.compassRise.textContent = rise || '';
   }
 
   setHint(text) {

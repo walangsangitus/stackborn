@@ -41,6 +41,7 @@ let growth = null;
 let body = null;
 let apex = null;
 let heartTimer = 0;
+let moteTimer = 0;
 let staticFrames = 0;
 
 function burst(x, y, z, color, count, speed) {
@@ -276,7 +277,8 @@ function updateCompass() {
   let rel = bearing - player.yaw;
   while (rel > Math.PI) rel -= Math.PI * 2;
   while (rel < -Math.PI) rel += Math.PI * 2;
-  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play');
+  const rise = dy > 2 ? '↑ ' : dy < -2 ? '↓ ' : '';
+  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise);
 }
 
 /** Keep the third-person golem and its two eyes in step with the body stack. */
@@ -351,6 +353,14 @@ function step(dt) {
     heartTimer = 0;
   }
   updateCompass();
+
+  // Pale motes drift off the crystal so the goal reads across the island.
+  moteTimer -= dt;
+  if (moteTimer <= 0) {
+    moteTimer = 0.34;
+    const c = world.crystal;
+    burst(c.x + 0.5 + (Math.random() - 0.5) * 2.2, c.y - 0.2, c.z + 0.5 + (Math.random() - 0.5) * 2.2, [0.72, 0.92, 1], 1, 0.55);
+  }
 
   if (player.y < CEILING.fallBelowY) {
     lose('the void took you');

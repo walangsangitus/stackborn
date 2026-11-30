@@ -130,11 +130,12 @@ export function stageShot(name, ctx) {
     const target = [homeX + 4, world.topAt(homeX + 4, homeZ - 2) + 3.6, homeZ - 2];
     const eye = findView(world, target, { radii: [9, 12, 15], lift: 1.4, biasY: -0.5 }) || [29, 33, 52];
     place(player, eye, target);
+    state.thirdPerson = true;
     if (hud) {
       hud.hideScreens();
       hud.setPlaying(true);
       hud.setHint('left click mines onto your back · right click places the top block');
-      hud.setCompass(24, 58, true);
+      hud.setCompass(24, Math.hypot(world.crystal.x - player.x, world.crystal.z - player.z), true, '↑ ');
     }
     return;
   }
@@ -144,11 +145,12 @@ export function stageShot(name, ctx) {
     if (rim) stair(world, rim, [1, 0, 0], 6, [FLINT, LOAM, MOSS, SEDGE, PITH, LOAM]);
     setBody(hud, state, body, [LOAM, MOSS, SEDGE, PITH, FLINT, LOAM, MOSS, FLINT, SEDGE]);
     const c = world.crystal;
+    state.thirdPerson = true;
     if (hud) {
       hud.hideScreens();
       hud.setPlaying(true);
       hud.setHint('place the top block first · reach grows with the stack');
-      hud.setCompass(-14, Math.hypot(c.x - homeX, c.z - homeZ), true);
+      hud.setCompass(-14, Math.hypot(c.x - homeX, c.z - homeZ), true, '↑ ');
     }
     if (rim) {
       const eye = [rim.x + 2.6, rim.y + 3.4, rim.z + 1.1];
@@ -170,6 +172,7 @@ export function stageShot(name, ctx) {
     state.absorbed = 41;
     state.shed = 2;
     state.maxBody = 14;
+    state.thirdPerson = true;
     if (hud) {
       hud.setPlaying(false);
       hud.showWin(41, 2, 14, state.elapsed);
