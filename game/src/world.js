@@ -65,6 +65,11 @@ export class World {
     return -1;
   }
 
+  /**
+   * Build the island in layers, each drawn last on top of the ones before it: the home
+   * island and trail, the ridge and floating islands, the far ember island, the spire,
+   * then the canyon cut through the trail, its bridge, roots and trees, and the shards.
+   */
   carve() {
     const rnd = mulberry32(this.seed ^ 0x9e3779b9);
     const homeCx = this.home.x;
