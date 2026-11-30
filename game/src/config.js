@@ -70,14 +70,15 @@ export const CRYSTAL_POS = { x: 60, z: 36, y: 48 };
 
 export const CEILING = { fallBelowY: 3 };
 
+// Golden hour: violet lid, rose band, amber horizon, and fog that matches the low sun.
 export const PALETTE = {
-  skyTop: [0.055, 0.078, 0.16],
-  skyMid: [0.12, 0.17, 0.29],
-  skyHorizon: [0.58, 0.42, 0.4],
-  fog: [0.13, 0.17, 0.24],
-  fogNear: 34,
-  fogFar: 96,
-  sun: [1.0, 0.93, 0.82],
+  skyTop: [0.12, 0.09, 0.21],
+  skyMid: [0.44, 0.23, 0.24],
+  skyHorizon: [0.97, 0.61, 0.29],
+  fog: [0.37, 0.23, 0.19],
+  fogNear: 30,
+  fogFar: 92,
+  sun: [1.0, 0.86, 0.64],
 };
 
 export const GOAL = {

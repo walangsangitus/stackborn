@@ -25,12 +25,12 @@ export function buildGolem(stack, cx, feetY, cz) {
     const z0 = cz - half;
     const z1 = cz + half;
     const faces = [
-      { tile: block.side, shade: 0.86, o: [x1, y0, z0], t1: [0, 0, WIDTH], t2: [0, 1, 0] },
-      { tile: block.side, shade: 0.78, o: [x0, y0, z0], t1: [0, 0, WIDTH], t2: [0, 1, 0] },
+      { tile: block.side, shade: 0.94, o: [x1, y0, z0], t1: [0, 0, WIDTH], t2: [0, 1, 0] },
+      { tile: block.side, shade: 0.62, o: [x0, y0, z0], t1: [0, 0, WIDTH], t2: [0, 1, 0] },
       { tile: block.top, shade: 1.0, o: [x0, y1, z0], t1: [WIDTH, 0, 0], t2: [0, 0, WIDTH] },
-      { tile: block.bottom, shade: 0.5, o: [x0, y0, z0], t1: [WIDTH, 0, 0], t2: [0, 0, WIDTH] },
-      { tile: block.side, shade: 0.74, o: [x0, y0, z1], t1: [WIDTH, 0, 0], t2: [0, 1, 0] },
-      { tile: block.side, shade: 0.68, o: [x0, y0, z0], t1: [WIDTH, 0, 0], t2: [0, 1, 0] },
+      { tile: block.bottom, shade: 0.42, o: [x0, y0, z0], t1: [WIDTH, 0, 0], t2: [0, 0, WIDTH] },
+      { tile: block.side, shade: 0.72, o: [x0, y0, z1], t1: [WIDTH, 0, 0], t2: [0, 1, 0] },
+      { tile: block.side, shade: 0.56, o: [x0, y0, z0], t1: [WIDTH, 0, 0], t2: [0, 1, 0] },
     ];
     for (const face of faces) {
       const u0 = (face.tile + 0.04) / ATLAS_TILES;

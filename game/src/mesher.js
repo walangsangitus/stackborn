@@ -11,8 +11,9 @@ const FACE_NORMALS = [
   [0, 0, 1],
   [0, 0, -1],
 ];
-const FACE_SHADE = [0.86, 0.78, 1.0, 0.5, 0.74, 0.68];
-const AO_SHADE = [0.44, 0.64, 0.84, 1.0];
+// A low, warm sun from +X/+Y: strong face contrast so the relief reads at a glance.
+const FACE_SHADE = [0.94, 0.6, 1.0, 0.4, 0.72, 0.54];
+const AO_SHADE = [0.4, 0.62, 0.82, 1.0];
 const CORNERS = [
   [0, 0],
   [1, 0],
