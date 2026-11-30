@@ -248,6 +248,19 @@ function buildAtlas() {
     ctx.stroke();
   }
   px(15, 7, 7, 2, 2, '#e7b8a4');
+  // 16 shard: a hot orange splinter of ember crystal
+  speckle(16, '#e07a3a', ['#ff9a5c', '#c65f2a', '#ffb87a', '#a94d22'], 42);
+  ctx.fillStyle = '#ffd9a8';
+  ctx.beginPath();
+  ctx.moveTo(ox(16) + 8, 1);
+  ctx.lineTo(ox(16) + 13, 9);
+  ctx.lineTo(ox(16) + 7, 14);
+  ctx.lineTo(ox(16) + 3, 8);
+  ctx.closePath();
+  ctx.fill();
+  px(16, 8, 5, 2, 6, '#fff1d2');
+  px(16, 0, 0, T, 1, '#7a3518');
+  px(16, 0, T - 1, T, 1, '#7a3518');
 
   return canvas;
 }

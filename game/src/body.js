@@ -6,6 +6,7 @@ import { BODY, BLOCKS, LOAM } from './config.js';
 export class Body {
   constructor(start = BODY.start) {
     this.stack = [];
+    this.bonus = 0;
     for (let i = 0; i < start; i++) this.stack.push(LOAM);
   }
 
@@ -24,7 +25,7 @@ export class Body {
 
   /** A mined block joins the body exactly where it was cut. */
   push(id) {
-    if (this.stack.length >= BODY.maxBlocks) return false;
+    if (this.stack.length >= BODY.maxBlocks + this.bonus) return false;
     this.stack.push(id);
     return true;
   }

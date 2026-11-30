@@ -22,6 +22,8 @@ export const SHIMMER = 10; // opal veins in the canyon rim
 
 export const HEARTBARK = 11; // the trunk of a heartbark tree
 
+export const SHARD = 12; // a hidden ember shard: raises the body cap
+
 // Faces are indexed in the mesher's order: +X, -X, +Y, -Y, +Z, -Z.
 // top / side / bottom name a tile in the atlas (see renderer's buildAtlas).
 // hard is the body-stack size you need before the block can be mined.
@@ -38,9 +40,10 @@ export const BLOCKS = [
   { name: 'slate', top: 12, side: 12, bottom: 12, solid: true, glow: 0, hard: 5, ink: '#4a5663' },
   { name: 'shimmer', top: 13, side: 13, bottom: 13, solid: true, glow: 1, hard: 4, ink: '#b9e6da' },
   { name: 'heartbark', top: 15, side: 14, bottom: 14, solid: true, glow: 0, hard: 2, ink: '#8a5a52' },
+  { name: 'shard', top: 16, side: 16, bottom: 16, solid: true, glow: 1, hard: 2, ink: '#ff9a4a' },
 ];
 
-export const ATLAS_TILES = 16;
+export const ATLAS_TILES = 17;
 
 export function isSolid(id) {
   return id !== AIR;

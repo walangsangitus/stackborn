@@ -1,7 +1,7 @@
 // The voxel world: a home island, a winding trail to a sky-spire, a slate ridge,
 // a void-crack canyon and two small floating islands.
 
-import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, CRYSTAL, SLATE, SHIMMER, HEARTBARK, CRYSTAL_POS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
+import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, CRYSTAL, SLATE, SHIMMER, HEARTBARK, SHARD, CRYSTAL_POS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
 import { fbm2, hash3, mulberry32 } from './random.js';
 
 export class World {
@@ -14,6 +14,7 @@ export class World {
     this.spawn = { x: 0, y: 0, z: 0 };
     this.home = { x: 46, z: 64 };
     this.canyon = null;
+    this.shards = [];
     this.carve();
   }
 
@@ -116,6 +117,14 @@ export class World {
 
     this.trees(homeCx, homeCz);
 
+    // Three hidden ember shards: one on each floating island, one on the canyon rim.
+    this.addShard(78, this.topAt(78, 56) + 1, 56);
+    this.addShard(101, this.topAt(101, 78) + 1, 78);
+    const shardZ = 64;
+    const rimX = Math.floor(canyon.cx - this.canyonHalf(shardZ)) - 1;
+    const rimTop = this.topAt(rimX, shardZ);
+    if (rimTop > 4) this.addShard(rimX, rimTop + 1, shardZ);
+
     // A few buds on the home island so the first harvest is a walk, not a wait.
     const homeBuds = [
       { x: homeCx - 6, z: homeCz + 5 },
@@ -205,6 +214,13 @@ export class World {
       }
     }
     this.roots(cx, cz, radius, salt);
+  }
+
+  /** A shard sits where it is cut; its position is recorded for the compass. */
+  addShard(x, y, z) {
+    if (y < 0 || !this.inBounds(x, y, z)) return;
+    this.set(x, y, z, SHARD);
+    this.shards.push({ x, y, z, found: false });
   }
 
   canyonHalf(z) {

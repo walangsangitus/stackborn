@@ -171,11 +171,12 @@ export function stageShot(name, ctx) {
     state.elapsed = 231;
     state.absorbed = 41;
     state.shed = 2;
+    state.shards = 2;
     state.maxBody = 14;
     state.thirdPerson = true;
     if (hud) {
       hud.setPlaying(false);
-      hud.showWin(41, 2, 14, state.elapsed);
+      hud.showWin(41, 2, 14, state.elapsed, 2, 3);
       hud.setCompass(0, 0, false);
     }
     const target = [c.x + 0.5, c.y - 0.5, c.z + 0.5];

@@ -1,6 +1,6 @@
 // Stackborn: the loop that ties the world, the body stack, the walker and the screen together.
 
-import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD, SHIMMER, FLINT, SLATE } from './config.js';
+import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD, SHIMMER, FLINT, SLATE, SHARD } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './renderer.js';
 import { Player } from './player.js';
@@ -29,6 +29,7 @@ const state = {
   elapsed: 0,
   absorbed: 0,
   shed: 0,
+  shards: 0,
   maxBody: BODY.start,
   thirdPerson: false,
   shot,
@@ -115,6 +116,7 @@ function newGame(seed) {
   state.elapsed = 0;
   state.absorbed = 0;
   state.shed = 0;
+  state.shards = 0;
   state.maxBody = BODY.start;
   state.mode = 'title';
   state.thirdPerson = false;
@@ -127,6 +129,7 @@ function newGame(seed) {
   seedAmbient();
   upload();
   syncBody();
+  hud.setShards(0, world.shards.length);
   hud.setPlaying(false);
   hud.showTitle();
   hud.setCompass(0, 0, false);
@@ -156,7 +159,7 @@ function win() {
   hud.setPlaying(false);
   hud.setLowStack(false);
   hud.setCompass(0, 0, false);
-  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed);
+  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed, state.shards, world.shards.length);
   audio.win();
   input.releaseLock();
 }
@@ -201,6 +204,16 @@ function cut() {
   burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, blockColor(hit.id), 9, 2.2);
   syncBody();
   hud.toast(`+${block.name} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
+  if (hit.id === SHARD) {
+    body.bonus += 2;
+    state.shards += 1;
+    const shard = world.shards.find((s) => s.x === hit.x && s.y === hit.y && s.z === hit.z);
+    if (shard) shard.found = true;
+    burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [1, 0.58, 0.24], 26, 3.8);
+    audio.crystal();
+    hud.setShards(state.shards, world.shards.length);
+    hud.toast(`ember shard ${state.shards}/${world.shards.length} · max body +2`, 2.6);
+  }
   if (hit.id === CRYSTAL) {
     burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [0.75, 0.93, 1], 38, 4.4);
     audio.crystal();
@@ -287,16 +300,32 @@ function checkLanding() {
 }
 
 function updateCompass() {
-  const c = world.crystal;
-  const dx = c.x + 0.5 - player.x;
-  const dz = c.z + 0.5 - player.z;
-  const dy = c.y + 0.5 - player.y;
+  const remaining = world.shards.filter((s) => !s.found);
+  const wantShard = remaining.length > 0 && Math.floor(state.elapsed / 5) % 2 === 1;
+  let target = world.crystal;
+  let label = 'crystal';
+  if (wantShard) {
+    let best = remaining[0];
+    let bestDist = Infinity;
+    for (const s of remaining) {
+      const d = Math.hypot(s.x - player.x, s.z - player.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = s;
+      }
+    }
+    target = best;
+    label = 'shard';
+  }
+  const dx = target.x + 0.5 - player.x;
+  const dz = target.z + 0.5 - player.z;
+  const dy = target.y + 0.5 - player.y;
   const bearing = Math.atan2(dx, -dz);
   let rel = bearing - player.yaw;
   while (rel > Math.PI) rel -= Math.PI * 2;
   while (rel < -Math.PI) rel += Math.PI * 2;
   const rise = dy > 2 ? '↑ ' : dy < -2 ? '↓ ' : '';
-  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise);
+  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise, label);
 }
 
 /** Keep the humanoid figure, its eyes, or the first-person hands in step with the stack. */

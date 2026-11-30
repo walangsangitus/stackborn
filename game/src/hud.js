@@ -24,6 +24,8 @@ export class Hud {
     this.compassNeedle = $('compass-needle');
     this.compassDistance = $('compass-distance');
     this.compassRise = $('compass-rise');
+    this.compassTarget = $('compass-target');
+    this.shardCount = $('shard-count');
     this.hint = $('hint');
     this.toastEl = $('toast');
     this.crosshair = $('crosshair');
@@ -75,12 +77,17 @@ export class Hud {
     if (this.lowStack) this.lowStack.classList.toggle('on', active);
   }
 
-  setCompass(bearing, distance, active, rise) {
+  setCompass(bearing, distance, active, rise, label) {
     if (!this.compass) return;
     this.compass.classList.toggle('hidden', !active);
     if (this.compassNeedle) this.compassNeedle.style.transform = `rotate(${bearing.toFixed(1)}deg)`;
     if (this.compassDistance) this.compassDistance.textContent = Math.round(distance) + 'm';
     if (this.compassRise) this.compassRise.textContent = rise || '';
+    if (this.compassTarget) this.compassTarget.textContent = label || 'crystal';
+  }
+
+  setShards(found, total) {
+    if (this.shardCount) this.shardCount.textContent = `shards ${found}/${total}`;
   }
 
   setHint(text) {
@@ -114,7 +121,7 @@ export class Hud {
     this.lose.classList.add('hidden');
   }
 
-  showWin(absorbed, shed, maxBody, seconds) {
+  showWin(absorbed, shed, maxBody, seconds, shards, shardTotal) {
     this.title.classList.add('hidden');
     this.lose.classList.add('hidden');
     this.win.classList.remove('hidden');
@@ -122,7 +129,7 @@ export class Hud {
       const absorbedLabel = absorbed === 1 ? 'block' : 'blocks';
       this.winStats.textContent =
         `${seconds.toFixed(0)}s · ${absorbed} ${absorbedLabel} absorbed · ` +
-        `${shed} shed · tallest body ${maxBody}`;
+        `${shed} shed · tallest body ${maxBody} · shards ${shards ?? 0}/${shardTotal ?? 3}`;
     }
   }
 
