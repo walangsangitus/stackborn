@@ -1,5 +1,6 @@
 // The voxel world: a home island, a winding trail to a sky-spire, a slate ridge,
-// a void-crack canyon and two small floating islands.
+// a void-crack canyon and two small floating islands, with two tiny silhouettes
+// parked at the horizon for the skyline.
 
 import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, CRYSTAL, SLATE, SHIMMER, HEARTBARK, SHARD, CRYSTAL_POS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
 import { fbm2, hash3, mulberry32 } from './random.js';
@@ -79,6 +80,10 @@ export class World {
     // Two small floating islands hover over the route.
     this.floating(78, 56, 5.6, 33, 4, 4);
     this.floating(101, 78, 6.4, 35, 5, 5);
+
+    // Two tiny silhouettes hang out near the horizon: scenery, not destinations.
+    this.silhouette(124, 22, 3.2, 40, 61);
+    this.silhouette(112, 114, 3.9, 44, 73);
 
     // The far ember island sits off the route to the south.
     const farCx = 100;
@@ -214,6 +219,26 @@ export class World {
       }
     }
     this.roots(cx, cz, radius, salt);
+  }
+
+  /**
+   * A far-off island that exists only to break the horizon line: a shallow lens of a few
+   * dozen blocks, no roots and no landmarks, so nothing invites a climb out to it.
+   */
+  silhouette(cx, cz, radius, topY, salt) {
+    for (let x = Math.floor(cx - radius); x <= Math.ceil(cx + radius); x++) {
+      for (let z = Math.floor(cz - radius); z <= Math.ceil(cz + radius); z++) {
+        const dist = Math.hypot(x - cx, z - cz);
+        const edge = radius + fbm2(x * 0.42, z * 0.42, this.seed + salt) * 0.9 - 0.45;
+        if (dist > edge) continue;
+        const rim = 1 - dist / Math.max(edge, 1);
+        const top = Math.round(topY - (1 - rim) * 1.4);
+        const thick = Math.max(1, Math.round(1 + rim * 2));
+        for (let y = top; y > top - thick; y--) {
+          this.set(x, y, z, y === top ? SEDGE : FLINT);
+        }
+      }
+    }
   }
 
   /** A shard sits where it is cut; its position is recorded for the compass. */
