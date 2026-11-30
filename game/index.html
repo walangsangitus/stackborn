@@ -82,6 +82,15 @@
         padding-top: 2px;
         border-top: 1px solid rgba(210, 220, 200, 0.12);
       }
+      #body-perk {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(210, 220, 200, 0.12);
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+        color: #7f8f85;
+      }
+      #body-perk.on { color: #ffd99a; }
       .body-block {
         display: flex;
         align-items: center;
@@ -310,6 +319,7 @@
         <div class="label">your body</div>
         <div class="lead"><b id="body-count">3</b> blocks · reach <b id="body-reach">4.75</b></div>
         <div id="body-stack"></div>
+        <div id="body-perk">perk · none</div>
       </div>
       <div id="lowstack"></div>
       <div id="crosshair"></div>
@@ -332,7 +342,8 @@
           longer falls, and a block only yields when your stack is at least as hard as the
           <b>1 · 2 · 4 · 6 · 8 · 10</b> ladder. Land too hard and the top blocks shatter off. Shed your
           last block and you <b>crumble</b>. Carry ten blocks up the sky-spire and mine the
-          <b>crystal</b> at its peak.
+          <b>crystal</b> at its peak. Your top block sets a perk: <b>moss</b> jumps higher,
+          <b>shimmerstone</b> lights the dark, and <b>flint</b> keeps hard falls to one block.
         </p>
         <div class="keys">
           <span><em>W A S D</em> walk</span>

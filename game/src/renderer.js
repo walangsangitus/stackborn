@@ -48,10 +48,12 @@ varying float vGlow;
 varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
+varying vec3 vWorld;
 void main() {
   vec4 vp = uView * vec4(aPos, 1.0);
   gl_Position = uProj * vp;
   vDist = length(vp.xyz);
+  vWorld = aPos;
   vShade = aShade;
   vGlow = aGlow;
   vColor = aColor;
@@ -65,16 +67,21 @@ varying float vGlow;
 varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
+varying vec3 vWorld;
 uniform sampler2D uAtlas;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
+uniform vec3 uLightPos;
+uniform float uLightOn;
 void main() {
   vec4 tex = texture2D(uAtlas, vUV);
   vec3 base = tex.rgb * vColor;
   vec3 lit = base * vShade;
   vec3 warm = base * 1.5 + vec3(0.10, 0.07, 0.03);
   lit = mix(lit, warm, clamp(vGlow, 0.0, 1.0));
+  float lamp = uLightOn * smoothstep(6.0, 0.0, distance(vWorld, uLightPos));
+  lit += vec3(1.0, 0.66, 0.3) * lamp * 0.6;
   float fog = smoothstep(uFogNear, uFogFar, vDist);
   lit = mix(lit, uFogColor, fog * 0.92);
   gl_FragColor = vec4(lit, 1.0);
@@ -316,7 +323,10 @@ export class Renderer {
       fogColor: gl.getUniformLocation(this.worldProgram, 'uFogColor'),
       fogNear: gl.getUniformLocation(this.worldProgram, 'uFogNear'),
       fogFar: gl.getUniformLocation(this.worldProgram, 'uFogFar'),
+      lightPos: gl.getUniformLocation(this.worldProgram, 'uLightPos'),
+      lightOn: gl.getUniformLocation(this.worldProgram, 'uLightOn'),
     };
+    this.lamp = { x: 0, y: -999, z: 0, on: false };
     this.sparkLoc = {
       proj: gl.getUniformLocation(this.sparkProgram, 'uProj'),
       view: gl.getUniformLocation(this.sparkProgram, 'uView'),
@@ -427,6 +437,14 @@ export class Renderer {
     this.eyes = eyes && eyes.length ? eyes : null;
   }
 
+  /** A warm point light, used by the shimmerstone top perk. */
+  setLamp(x, y, z, on) {
+    this.lamp.x = x;
+    this.lamp.y = y;
+    this.lamp.z = z;
+    this.lamp.on = !!on;
+  }
+
   draw(camera, sparks) {
     const gl = this.gl;
     this.resize();
@@ -456,6 +474,8 @@ export class Renderer {
     gl.uniform3fv(this.worldLoc.fogColor, PALETTE.fog);
     gl.uniform1f(this.worldLoc.fogNear, PALETTE.fogNear);
     gl.uniform1f(this.worldLoc.fogFar, PALETTE.fogFar);
+    gl.uniform3f(this.worldLoc.lightPos, this.lamp.x, this.lamp.y, this.lamp.z);
+    gl.uniform1f(this.worldLoc.lightOn, this.lamp.on ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.uniform1i(this.worldLoc.atlas, 0);

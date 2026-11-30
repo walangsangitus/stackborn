@@ -75,6 +75,12 @@ export const BODY = {
   maxBlocks: 32,
 };
 
+// What the block on top of your body grants while it stays on top.
+export const PERKS = {
+  mossJump: 1.5,
+  shimmerLight: 6,
+};
+
 export const CRYSTAL_POS = { x: 116, z: 64, y: 50 };
 
 export const CEILING = { fallBelowY: 3 };

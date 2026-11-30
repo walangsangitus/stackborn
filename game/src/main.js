@@ -1,6 +1,6 @@
 // Stackborn: the loop that ties the world, the body stack, the walker and the screen together.
 
-import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD } from './config.js';
+import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD, SHIMMER, FLINT, SLATE } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './renderer.js';
 import { Player } from './player.js';
@@ -254,8 +254,10 @@ function checkLanding() {
   apex = null;
   const safe = body.fallSafe();
   if (drop <= safe + 0.35) return;
+  // A stone cap takes the whole landing on one block, however far the fall.
+  const stoneCap = body.top() === FLINT || body.top() === SLATE;
   const knock = Math.min(body.size(), Math.max(1, Math.round(drop - safe)));
-  const lost = body.knock(knock);
+  const lost = body.knock(stoneCap ? Math.min(knock, 1) : knock);
   if (lost.length === 0) return;
   state.shed += lost.length;
   audio.thud();
@@ -283,6 +285,7 @@ function updateCompass() {
 
 /** Keep the humanoid figure, its eyes, or the first-person hands in step with the stack. */
 function updateView() {
+  renderer.setLamp(player.x, player.y + 1.2, player.z, state.mode === 'play' && body.top() === SHIMMER);
   const moving = state.mode === 'play' ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
   if (state.thirdPerson) {
     const cam = player.camera(true, body.size());
@@ -334,6 +337,7 @@ function step(dt) {
   const look = input.takeLook();
   player.look(look.x, look.y);
   player.stackSize = body.size();
+  player.topId = body.top();
   player.update(dt, input);
   // A tall body narrows the view; a light one widens it.
   const targetFov = 73 - Math.min(body.size(), 18) * 0.33;

@@ -4,12 +4,21 @@ import { BLOCKS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
+// The active effect of whatever block sits on top of the body stack.
+const PERKS = {
+  moss: 'jump ×1.5',
+  shimmer: 'warm light 6m',
+  flint: 'hard falls break 1 block',
+  slate: 'hard falls break 1 block',
+};
+
 export class Hud {
   constructor() {
     this.bodyStack = $('body-stack');
     this.bodyCount = $('body-count');
     this.bodyReach = $('body-reach');
     this.bodyTop = $('body-top');
+    this.bodyPerk = $('body-perk');
     this.lowStack = $('lowstack');
     this.compass = $('compass');
     this.compassNeedle = $('compass-needle');
@@ -37,6 +46,11 @@ export class Hud {
     if (this.bodyTop) {
       const top = BLOCKS[stack[stack.length - 1]];
       this.bodyTop.textContent = top ? top.name : 'nothing';
+      if (this.bodyPerk) {
+        const perk = top ? PERKS[top.name] : null;
+        this.bodyPerk.textContent = perk ? `perk · ${perk}` : 'perk · none';
+        this.bodyPerk.classList.toggle('on', !!perk);
+      }
     }
     if (!this.bodyStack || sig === this.lastBody) return;
     this.lastBody = sig;

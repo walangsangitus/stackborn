@@ -1,6 +1,6 @@
 // The walker: keyboard movement, gravity, block collision and the block you are looking at.
 
-import { PLAYER, isSolid, AIR } from './config.js';
+import { PLAYER, isSolid, AIR, MOSS, PERKS } from './config.js';
 
 const EPS = 0.0004;
 
@@ -35,6 +35,7 @@ export class Player {
     this.fov = 72;
     this.onGround = false;
     this.jumpBuffer = 0;
+    this.topId = 0;
     this.bob = 0;
     this.bobPhase = 0;
     this.spawn();
@@ -165,7 +166,7 @@ export class Player {
     if (input.pressed('Space')) this.jumpBuffer = 0.12;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.onGround && this.jumpBuffer > 0) {
-      this.vy = jump;
+      this.vy = jump * (this.topId === MOSS ? PERKS.mossJump : 1);
       this.jumpBuffer = 0;
       this.onGround = false;
     }
