@@ -1,6 +1,18 @@
 [
-  { "name": "01-cover.jpg", "query": "?shot=cover&seed=7" },
-  { "name": "02-title.jpg", "query": "?shot=title&seed=7" },
-  { "name": "03-mine.jpg", "query": "?shot=mine&seed=7" },
-  { "name": "04-fall.jpg", "query": "?shot=fall&seed=7" }
+  {
+    "query": "?shot=cover&seed=7",
+    "name": "01-cover.jpg"
+  },
+  {
+    "query": "?shot=title&seed=7",
+    "name": "02-title.jpg"
+  },
+  {
+    "query": "?shot=mine&seed=7",
+    "name": "03-mine.jpg"
+  },
+  {
+    "query": "?shot=fall&seed=7",
+    "name": "04-fall.jpg"
+  }
 ]
