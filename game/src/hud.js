@@ -144,8 +144,8 @@ export class Hud {
 
   /** A heavy-landing banner: -N KNOCKED OFF, retriggered on each fall. */
   flashKnock(count) {
-    if (!this.knockFlash) return;
-    this.knockFlash.textContent = `-${count} KNOCKED OFF`;
+    if (!this.knockFlash || !(count > 0)) return;
+    this.knockFlash.textContent = `-${Math.round(count)} KNOCKED OFF`;
     this.knockFlash.classList.remove('show');
     void this.knockFlash.offsetWidth;
     this.knockFlash.classList.add('show');

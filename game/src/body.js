@@ -25,6 +25,7 @@ export class Body {
 
   /** A mined block joins the body exactly where it was cut. */
   push(id) {
+    if (!id) return false; // air is never carried, so an empty pop cannot grow the body
     if (this.stack.length >= BODY.maxBlocks + this.bonus) return false;
     this.stack.push(id);
     return true;

@@ -19,6 +19,8 @@ export class Growth {
   /** Plant on the face of a block: the limb begins in the air cell beside it. */
   plant(hit) {
     if (this.limbs.length >= this.maxLimbs) return null;
+    // A face with no normal names no direction: there is nothing to grow away from.
+    if (hit.nx === 0 && hit.ny === 0 && hit.nz === 0) return null;
     const x = hit.x + hit.nx;
     const y = hit.y + hit.ny;
     const z = hit.z + hit.nz;

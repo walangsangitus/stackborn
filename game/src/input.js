@@ -22,6 +22,13 @@ export class Input {
       this.keys.delete(e.code);
     });
     window.addEventListener('blur', () => this.keys.clear());
+    // A hidden tab keeps no held keys: otherwise a walk resumes on its own when you return.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.keys.clear();
+        this.lookX = this.lookY = 0;
+      }
+    });
 
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;

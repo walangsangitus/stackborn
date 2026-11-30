@@ -21,6 +21,8 @@ const CORNERS = [
   [0, 1],
 ];
 const FLOATS_PER_VERTEX = 10;
+// Two triangles over the four face corners: (0,1,2) and (0,2,3), shared by every face.
+const TRIANGLE_ORDER = [0, 1, 2, 0, 2, 3];
 
 function faceBasis(n) {
   if (n[0] !== 0) return { base: [n[0] > 0 ? 1 : 0, 0, 0], t1: [0, 0, 1], t2: [0, 1, 0] };
@@ -115,10 +117,8 @@ export function buildMesh(world) {
             ao.push(3 - (side1 + side2 + (side1 === 1 && side2 === 1 ? 1 : corner)));
           }
 
-          // Two triangles over the four corners: (0,1,2) and (0,2,3).
-          const order = [0, 1, 2, 0, 2, 3];
           for (let k = 0; k < 6; k++) {
-            const c = order[k];
+            const c = TRIANGLE_ORDER[k];
             const c1 = CORNERS[c][0];
             const c2 = CORNERS[c][1];
             const px = bx + c1 * t1[0] + c2 * t2[0];

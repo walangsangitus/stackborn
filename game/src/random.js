@@ -21,6 +21,10 @@ function smooth(t) {
   return t * t * (3 - 2 * t);
 }
 
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
 /** Value noise on the x/z plane, in [0, 1]. */
 export function noise2(x, z, seed) {
   const xi = Math.floor(x);
@@ -33,7 +37,7 @@ export function noise2(x, z, seed) {
   const d = hash3(xi + 1, 0, zi + 1, seed);
   const u = smooth(xf);
   const v = smooth(zf);
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
 }
 
 /** Two octaves of value noise, in [0, 1]. */

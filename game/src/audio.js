@@ -1,5 +1,8 @@
 // All sound is synthesised here: no files, no network, one AudioContext started on the first click.
 
+const MASTER_GAIN = 0.7;
+const MUTE_RAMP = 0.015; // seconds: a short ramp keeps muting from clicking
+
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -14,7 +17,7 @@ export class Audio {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.7;
+      this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -22,7 +25,12 @@ export class Audio {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.7;
+    if (this.master) {
+      const now = this.ctx.currentTime;
+      const target = this.muted ? 0 : MASTER_GAIN;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(target, now, MUTE_RAMP);
+    }
     return this.muted;
   }
 

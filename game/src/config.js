@@ -46,7 +46,8 @@ export const BLOCKS = [
 export const ATLAS_TILES = 17;
 
 export function isSolid(id) {
-  return id !== AIR;
+  const b = BLOCKS[id];
+  return !!b && b.solid !== false;
 }
 
 export function blockName(id) {

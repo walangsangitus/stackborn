@@ -16,6 +16,7 @@ const FACE_SHADE = [0.94, 0.62, 1.0, 0.42, 0.72, 0.56];
 const LIMB_SHADE = [0.9, 0.62, 1.0, 0.44, 0.74, 0.58];
 
 function hexRgb(hex) {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return [1, 1, 1];
   return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
 }
 
