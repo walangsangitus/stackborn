@@ -219,6 +219,28 @@ function buildAtlas() {
   speckle(11, '#e6dfcf', ['#d8d0bd', '#f1ebdc', '#cfc6b1', '#f7f2e4'], 52);
   px(11, 0, 0, T, 1, '#c9c0ab');
   px(11, 0, T - 1, T, 1, '#c9c0ab');
+  // 12 slate: long dark strata for the ridge silhouette
+  speckle(12, '#4a5663', ['#3f4a56', '#55616e', '#37414c', '#5d6a77'], 58);
+  for (let i = 0; i < 3; i++) px(12, 0, 3 + i * 4, T, 1, '#2f3842');
+  px(12, 2, 9, 8, 1, '#6b7885');
+  // 13 shimmer: an opal vein, pale and lit
+  speckle(13, '#b9e6da', ['#a4d8cb', '#d3f5ea', '#8ec9bb', '#e8fff7'], 50);
+  px(13, 2, 6, 1, 6, '#ffffff');
+  px(13, 3, 7, 1, 4, '#d9fff4');
+  px(13, 10, 3, 1, 7, '#ffffff');
+  px(13, 11, 4, 1, 5, '#d9fff4');
+  // 14 heartbark side: warm bark with vertical grain
+  speckle(14, '#7a4a42', ['#6b3f38', '#8c5a50', '#5f3732', '#96655a'], 54);
+  for (let x = 1; x < T; x += 4) px(14, x, 0, 1, T, '#5a352f');
+  // 15 heartbark rings: cut wood around a pale heart
+  speckle(15, '#a06a5c', ['#b07a6a', '#8d5a4e', '#c08a78'], 26);
+  ctx.strokeStyle = '#7a4a40';
+  for (let r = 2; r < 8; r += 2) {
+    ctx.beginPath();
+    ctx.arc(ox(15) + 8.5, 8.5, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  px(15, 7, 7, 2, 2, '#e7b8a4');
 
   return canvas;
 }

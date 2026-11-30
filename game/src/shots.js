@@ -99,8 +99,8 @@ function setBody(hud, state, body, ids) {
 
 export function stageShot(name, ctx) {
   const { world, player, hud, state, body } = ctx;
-  const homeX = 40;
-  const homeZ = 40;
+  const homeX = world.home.x;
+  const homeZ = world.home.z;
 
   if (name === 'start') {
     const top = world.topAt(homeX + 2, homeZ + 1);

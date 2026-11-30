@@ -1,8 +1,8 @@
-// Stackborn: every tunable number and the block table, in one place.
+// GRAFT: every tunable number and the block table, in one place.
 
-export const WORLD_W = 112; // x
-export const WORLD_H = 58; // y
-export const WORLD_D = 80; // z
+export const WORLD_W = 160; // x
+export const WORLD_H = 64; // y
+export const WORLD_D = 128; // z
 
 export const AIR = 0;
 export const LOAM = 1; // dark soil
@@ -15,6 +15,12 @@ export const EMBER = 6; // smouldering deep rock
 export const MOSS = 7; // the darker crust that patches the sedge
 
 export const CRYSTAL = 8; // the win: hardness 10
+
+export const SLATE = 9; // the long ridge: dark layered stone
+
+export const SHIMMER = 10; // opal veins in the canyon rim
+
+export const HEARTBARK = 11; // the trunk of a heartbark tree
 
 // Faces are indexed in the mesher's order: +X, -X, +Y, -Y, +Z, -Z.
 // top / side / bottom name a tile in the atlas (see renderer's buildAtlas).
@@ -29,9 +35,12 @@ export const BLOCKS = [
   { name: 'ember', top: 7, side: 7, bottom: 7, solid: true, glow: 1, hard: 8, ink: '#f2703f' },
   { name: 'moss', top: 8, side: 9, bottom: 0, solid: true, glow: 0, hard: 2, ink: '#66784a' },
   { name: 'crystal', top: 10, side: 10, bottom: 10, solid: true, glow: 1, hard: 10, ink: '#bfe9ff' },
+  { name: 'slate', top: 12, side: 12, bottom: 12, solid: true, glow: 0, hard: 5, ink: '#4a5663' },
+  { name: 'shimmer', top: 13, side: 13, bottom: 13, solid: true, glow: 1, hard: 4, ink: '#b9e6da' },
+  { name: 'heartbark', top: 15, side: 14, bottom: 14, solid: true, glow: 0, hard: 2, ink: '#8a5a52' },
 ];
 
-export const ATLAS_TILES = 12;
+export const ATLAS_TILES = 16;
 
 export function isSolid(id) {
   return id !== AIR;
@@ -66,7 +75,7 @@ export const BODY = {
   maxBlocks: 32,
 };
 
-export const CRYSTAL_POS = { x: 60, z: 36, y: 48 };
+export const CRYSTAL_POS = { x: 116, z: 64, y: 50 };
 
 export const CEILING = { fallBelowY: 3 };
 
@@ -76,8 +85,8 @@ export const PALETTE = {
   skyMid: [0.44, 0.23, 0.24],
   skyHorizon: [0.97, 0.61, 0.29],
   fog: [0.37, 0.23, 0.19],
-  fogNear: 30,
-  fogFar: 92,
+  fogNear: 38,
+  fogFar: 120,
   sun: [1.0, 0.86, 0.64],
 };
 

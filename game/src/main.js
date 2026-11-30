@@ -96,8 +96,8 @@ function seedAmbient() {
     [10, 6],
   ];
   for (const [ox, oz] of spots) {
-    const x = 40 + ox;
-    const z = 40 + oz;
+    const x = world.home.x + ox;
+    const z = world.home.z + oz;
     const y = world.topAt(x, z);
     if (y < 0) continue;
     growth.plant({ x, y, z, nx: 0, ny: 1, nz: 0 });
