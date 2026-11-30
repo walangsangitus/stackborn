@@ -196,26 +196,35 @@ export function stageShot(name, ctx) {
   }
 
   if (name === 'mine') {
-    // First person at a three-block pillar: the aimed top block gets the cyan box
-    // and pill, and its chips stream back toward the hands.
-    const tx = 69;
-    const tz = 44;
+    // First person on solid ground, cutting a short wall face ahead. The aimed top
+    // block gets the cyan box and pill, and its chips stream back toward the hands.
+    const c = world.crystal;
+    stand(76.5, 53.5, null);
+    player.yaw = Math.atan2(c.x + 0.5 - player.x, -(c.z + 0.5 - player.z));
+    player.pitch = 0;
+    const fx0 = Math.sin(player.yaw);
+    const fz0 = -Math.cos(player.yaw);
+    const rx = Math.cos(player.yaw);
+    const rz = Math.sin(player.yaw);
+    const cx = player.x + fx0 * 3.4;
+    const cz = player.z + fz0 * 3.4;
+    const tx = Math.floor(cx);
+    const tz = Math.floor(cz);
     const base = world.topAt(tx, tz) + 1;
-    // A short wall face to cut into: two courses, three blocks wide.
     const wall = [
       [SEDGE, LOAM],
       [FLINT, FLINT],
       [MOSS, SEDGE],
     ];
-    for (let dz = -1; dz <= 1; dz++) {
+    for (let k = -1; k <= 1; k++) {
+      const bx = Math.floor(cx + rx * k);
+      const bz = Math.floor(cz + rz * k);
       for (let dy = 0; dy < 2; dy++) {
-        const id = wall[dz + 1][dy];
-        if (world.get(tx, base + dy, tz + dz) !== AIR) continue;
-        world.set(tx, base + dy, tz + dz, id);
+        if (world.get(bx, base + dy, bz) !== AIR) continue;
+        world.set(bx, base + dy, bz, wall[k + 1][dy]);
       }
     }
     const targetTop = base + 1;
-    stand(65.5, 44.5, null);
     faceTo([tx + 0.5, targetTop + 0.5, tz + 0.5]);
     player.fov = 70;
     setBody(hud, state, body, [LOAM, MOSS, SEDGE, PITH, LANTERN, MOSS, SEDGE, LOAM]);
