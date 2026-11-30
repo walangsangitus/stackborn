@@ -1,6 +1,8 @@
-// Stackborn: the loop that ties the world, the body stack, the walker and the screen together.
+// GRAFT: the session that binds the island, the carried body, the walker and the overlay
+// into one loop. Physics and rendering live in their own modules; this file owns the rules
+// between them: what mining and placing do, what a hard landing costs, and when a run ends.
 
-import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD, SHIMMER, FLINT, SLATE, SHARD } from './config.js';
+import { AIR, BODY, BLOCKS, blockName, CEILING, CRYSTAL, FLINT, PALETTE_HUD, SHARD, SHIMMER, SLATE } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './renderer.js';
 import { Player } from './player.js';
@@ -12,6 +14,10 @@ import { Audio } from './audio.js';
 import { buildMesh } from './mesher.js';
 import { buildGolem, buildHands, buildDebris } from './golem.js';
 import { stageShot } from './shots.js';
+
+// ---------------------------------------------------------------------------
+// Engine and the URL that selects a seed (and, for the screenshots, a scene)
+// ---------------------------------------------------------------------------
 
 const canvas = document.getElementById('gl');
 const renderer = new Renderer(canvas);
@@ -35,20 +41,39 @@ const state = {
   shot,
 };
 
-const BEST_KEY = 'graft.bestTime';
+const BEST_TIME_KEY = 'graft.bestTime';
+const SPARK_LIMIT = 220;
+const DEBRIS_LIMIT = 90;
 
-/** Keep the fastest crystal run on this browser. */
+// Loose particles: sparks are additive points, debris are tumbling block cubes.
+const sparks = [];
+const debris = [];
+
+let world = null;
+let player = null;
+let growth = null;
+let body = null;
+let apex = null; // highest y since the feet last left the ground
+let heartTimer = 0;
+let moteTimer = 0;
+let staticFrames = 0;
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/** Keep the fastest crystal run on this browser; return what is now the best. */
 function recordBest(seconds) {
   let best = 0;
   try {
-    best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    best = Number(localStorage.getItem(BEST_TIME_KEY)) || 0;
   } catch {
     best = 0;
   }
   if (!best || seconds < best) {
     best = seconds;
     try {
-      localStorage.setItem(BEST_KEY, String(Math.round(seconds)));
+      localStorage.setItem(BEST_TIME_KEY, String(Math.round(seconds)));
     } catch {
       // Storage can be unavailable; a run still ends with its own time.
     }
@@ -56,49 +81,48 @@ function recordBest(seconds) {
   return best;
 }
 
-const sparks = [];
-const debris = [];
-let world = null;
-let player = null;
-let growth = null;
-let body = null;
-let apex = null;
-let heartTimer = 0;
-let moteTimer = 0;
-let staticFrames = 0;
-
+/** A burst of additive sparks flying up and out from a point. */
 function burst(x, y, z, color, count, speed) {
+  const spin = speed ?? 2.6;
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const b = Math.random() * Math.PI - Math.PI / 2;
-    const v = (speed ?? 2.6) * (0.35 + Math.random() * 0.9);
+    const around = Math.random() * Math.PI * 2;
+    const tilt = Math.random() * Math.PI - Math.PI / 2;
+    const v = spin * (0.35 + Math.random() * 0.9);
     sparks.push({
       x,
       y,
       z,
-      vx: Math.cos(a) * Math.cos(b) * v,
-      vy: Math.abs(Math.sin(b)) * v + 0.8,
-      vz: Math.sin(a) * Math.cos(b) * v,
+      vx: Math.cos(around) * Math.cos(tilt) * v,
+      vy: Math.abs(Math.sin(tilt)) * v + 0.8,
+      vz: Math.sin(around) * Math.cos(tilt) * v,
       life: 0.85,
       max: 0.85,
       size: 0.1 + Math.random() * 0.12,
       color,
     });
   }
-  if (sparks.length > 220) sparks.splice(0, sparks.length - 220);
+  if (sparks.length > SPARK_LIMIT) sparks.splice(0, sparks.length - SPARK_LIMIT);
 }
 
+/** The block's ink as a 0..1 RGB triple, for tinting sparks. */
 function blockColor(id) {
   const hex = (BLOCKS[id] && BLOCKS[id].ink) || '#8a7a63';
-  return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+  return [
+    parseInt(hex.slice(1, 3), 16) / 255,
+    parseInt(hex.slice(3, 5), 16) / 255,
+    parseInt(hex.slice(5, 7), 16) / 255,
+  ];
 }
 
+/** Called by Growth as each new pith block appears: a small puff, not every block. */
 function onGrow(x, y, z, id) {
   if (Math.random() < 0.35) {
-    burst(x + 0.5, y + 0.5, z + 0.5, id === 5 ? [1, 0.78, 0.38] : [0.72, 0.9, 0.6], 4, 1.4);
+    const color = id === 5 ? [1, 0.78, 0.38] : [0.72, 0.9, 0.6];
+    burst(x + 0.5, y + 0.5, z + 0.5, color, 4, 1.4);
   }
 }
 
+/** Re-mesh the island after any edit and hand the vertices to the renderer. */
 function upload() {
   const mesh = buildMesh(world);
   renderer.uploadMesh(mesh.vertices);
@@ -118,9 +142,9 @@ function seedAmbient() {
     [-9, -6],
     [10, 6],
   ];
-  for (const [ox, oz] of spots) {
-    const x = world.home.x + ox;
-    const z = world.home.z + oz;
+  for (const [offsetX, offsetZ] of spots) {
+    const x = world.home.x + offsetX;
+    const z = world.home.z + offsetZ;
     const y = world.topAt(x, z);
     if (y < 0) continue;
     growth.plant({ x, y, z, nx: 0, ny: 1, nz: 0 });
@@ -129,12 +153,17 @@ function seedAmbient() {
   world.dirty = true;
 }
 
+// ---------------------------------------------------------------------------
+// Starting, ending and restarting a run
+// ---------------------------------------------------------------------------
+
 function newGame(seed) {
   world = new World(seed);
   player = new Player(world);
   growth = new Growth(world, seed, onGrow);
   body = new Body(BODY.start);
   player.stackSize = body.size();
+
   state.elapsed = 0;
   state.absorbed = 0;
   state.shed = 0;
@@ -142,25 +171,29 @@ function newGame(seed) {
   state.maxBody = BODY.start;
   state.mode = 'title';
   state.thirdPerson = false;
+
   apex = null;
   heartTimer = 0;
   sparks.length = 0;
   debris.length = 0;
+
   renderer.setDebris(null);
   renderer.setGolem(null);
   renderer.setEyes(null);
+  renderer.setTargetBox(null);
   hud.setLowStack(false);
+  hud.setPlaying(false);
+  hud.setTimer(0);
+  hud.setTarget(null);
+  hud.setShards(0, world.shards.length);
+  hud.setCompass(0, 0, false);
+  hud.showTitle();
+  hud.setHint('click to set foot on the island');
+
   seedAmbient();
   upload();
   syncBody();
-  hud.setShards(0, world.shards.length);
-  hud.setTimer(0);
-  hud.setTarget(null);
-  renderer.setTargetBox(null);
-  hud.setPlaying(false);
-  hud.showTitle();
-  hud.setCompass(0, 0, false);
-  hud.setHint('click to set foot on the island');
+
   if (shot) stageShot(shot, { world, growth, player, hud, state, body, sparks, debris, renderer });
 }
 
@@ -186,7 +219,15 @@ function win() {
   hud.setPlaying(false);
   hud.setLowStack(false);
   hud.setCompass(0, 0, false);
-  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed, state.shards, world.shards.length, recordBest(state.elapsed));
+  hud.showWin(
+    state.absorbed,
+    state.shed,
+    state.maxBody,
+    state.elapsed,
+    state.shards,
+    world.shards.length,
+    recordBest(state.elapsed)
+  );
   audio.win();
   input.releaseLock();
 }
@@ -202,11 +243,16 @@ function lose(why) {
   input.releaseLock();
 }
 
+/** The body is gone: empty the HUD column, throw the remains and end the run. */
 function crumble() {
   hud.setBody([], 0);
   burst(player.x, player.y + 0.8, player.z, [0.7, 0.62, 0.48], 30, 3.2);
   lose('your body crumbled to nothing');
 }
+
+// ---------------------------------------------------------------------------
+// The two verbs: cut a block onto the body, or place the top one back down
+// ---------------------------------------------------------------------------
 
 /** Mine: the block's type is pushed onto the body. Hardness gates what the body can cut. */
 function cut() {
@@ -215,6 +261,7 @@ function cut() {
   const block = BLOCKS[hit.id];
   if (!block) return;
   const need = block.hard || 1;
+
   if (!body.canMine(block)) {
     audio.deny();
     hud.toast(`${block.name} needs ${need} blocks in your body — you carry ${body.size()}`, 2.4);
@@ -224,6 +271,7 @@ function cut() {
     hud.toast('your body is full: place something first');
     return;
   }
+
   world.set(hit.x, hit.y, hit.z, AIR);
   state.absorbed += 1;
   state.maxBody = Math.max(state.maxBody, body.size());
@@ -231,6 +279,7 @@ function cut() {
   burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, blockColor(hit.id), 9, 2.2);
   syncBody();
   hud.toast(`+${block.name} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
+
   if (hit.id === SHARD) {
     body.bonus += 2;
     state.shards += 1;
@@ -241,6 +290,7 @@ function cut() {
     hud.setShards(state.shards, world.shards.length);
     hud.toast(`ember shard ${state.shards}/${world.shards.length} · max body +2`, 2.6);
   }
+
   if (hit.id === CRYSTAL) {
     burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [0.75, 0.93, 1], 38, 4.4);
     audio.crystal();
@@ -249,36 +299,43 @@ function cut() {
   }
 }
 
+/** Would a block at this cell intersect the walker's box? */
 function overlapsPlayer(x, y, z) {
-  const r = 0.3;
-  const minX = player.x - r;
-  const maxX = player.x + r;
-  const minZ = player.z - r;
-  const maxZ = player.z + r;
-  return x + 1 > minX && x < maxX && z + 1 > minZ && z < maxZ && y + 1 > player.y && y < player.y + 1.78;
+  const radius = 0.3;
+  return (
+    x + 1 > player.x - radius &&
+    x < player.x + radius &&
+    z + 1 > player.z - radius &&
+    z < player.z + radius &&
+    y + 1 > player.y &&
+    y < player.y + 1.78
+  );
 }
 
 /** Place: the top block of the body is popped and set down. The last block is your body. */
 function place() {
   const hit = player.target(body.reach());
   if (!hit) return;
+
   if (body.size() <= 1) {
     audio.deny();
     hud.toast('the last block is your body — placing it would crumble you', 2.6);
     return;
   }
-  const px = hit.x + hit.nx;
-  const py = hit.y + hit.ny;
-  const pz = hit.z + hit.nz;
-  if (world.get(px, py, pz) !== AIR) return;
-  if (overlapsPlayer(px, py, pz)) {
+
+  const x = hit.x + hit.nx;
+  const y = hit.y + hit.ny;
+  const z = hit.z + hit.nz;
+  if (world.get(x, y, z) !== AIR) return;
+  if (overlapsPlayer(x, y, z)) {
     hud.toast('step back: your own body is in the way');
     return;
   }
+
   const id = body.pop();
-  world.set(px, py, pz, id);
+  world.set(x, y, z, id);
   audio.place();
-  burst(px + 0.5, py + 0.5, pz + 0.5, blockColor(id), 7, 1.6);
+  burst(x + 0.5, y + 0.5, z + 0.5, blockColor(id), 7, 1.6);
   syncBody();
   hud.toast(`-${blockName(id)} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
 }
@@ -291,6 +348,7 @@ function shedDash() {
     hud.toast('the last block is your body — shedding it would crumble you', 2.4);
     return;
   }
+
   const id = body.pop();
   burst(player.x, player.y + 0.6, player.z, blockColor(id), 12, 3);
   player.dashBoost();
@@ -299,35 +357,43 @@ function shedDash() {
   hud.toast(`-${blockName(id)} · shed-dash`, 1.3);
 }
 
-/** A landing longer than the body can absorb sheds its top blocks. */
+// ---------------------------------------------------------------------------
+// Landing: a fall longer than the body can absorb sheds its top blocks
+// ---------------------------------------------------------------------------
+
 function checkLanding() {
   if (!player.onGround) {
     if (apex === null || player.y > apex) apex = player.y;
     return;
   }
   if (apex === null) return;
+
   const drop = apex - player.y;
   apex = null;
   const safe = body.fallSafe();
   if (drop <= safe + 0.35) return;
+
   // A stone cap takes the whole landing on one block, however far the fall.
   const stoneCap = body.top() === FLINT || body.top() === SLATE;
   const knock = Math.min(body.size(), Math.max(1, Math.round(drop - safe)));
   const lost = body.knock(stoneCap ? Math.min(knock, 1) : knock);
   if (lost.length === 0) return;
+
   state.shed += lost.length;
   audio.heavyThud(lost.length);
   burst(player.x, player.y + 0.4, player.z, [0.68, 0.6, 0.46], 10 + lost.length * 2, 2.8);
+
+  // Each lost block becomes a tumbling cube thrown outward from the feet.
   for (let i = 0; i < lost.length; i++) {
-    const a = (i / lost.length) * Math.PI * 2 + Math.random() * 0.7;
+    const angle = (i / lost.length) * Math.PI * 2 + Math.random() * 0.7;
     const out = 1.6 + Math.random() * 2.6;
     debris.push({
-      x: player.x + Math.cos(a) * 0.25,
+      x: player.x + Math.cos(angle) * 0.25,
       y: player.y + 0.5 + Math.random() * 0.7,
-      z: player.z + Math.sin(a) * 0.25,
-      vx: Math.cos(a) * out,
+      z: player.z + Math.sin(angle) * 0.25,
+      vx: Math.cos(angle) * out,
       vy: 2.4 + Math.random() * 2.4,
-      vz: Math.sin(a) * out,
+      vz: Math.sin(angle) * out,
       rot: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 9,
       id: lost[i],
@@ -335,7 +401,8 @@ function checkLanding() {
       life: 3,
     });
   }
-  if (debris.length > 90) debris.splice(0, debris.length - 90);
+  if (debris.length > DEBRIS_LIMIT) debris.splice(0, debris.length - DEBRIS_LIMIT);
+
   hud.flashKnock(lost.length);
   syncBody();
   if (body.size() === 0) {
@@ -345,6 +412,11 @@ function checkLanding() {
   hud.toast(`fall of ${drop.toFixed(1)}m: ${lost.length} block${lost.length > 1 ? 's' : ''} broke off`, 2);
 }
 
+// ---------------------------------------------------------------------------
+// Per-frame readouts: what is aimed at, where the goal lies, what the body shows
+// ---------------------------------------------------------------------------
+
+/** Tint the crosshair pill and the line box by whether the body can cut the aimed block. */
 function updateTarget() {
   const hit = player.target(body.reach());
   if (!hit) {
@@ -364,64 +436,73 @@ function updateTarget() {
   });
 }
 
+/** Point the compass at the crystal, or at the nearest unseen shard on alternate five-second beats. */
 function updateCompass() {
   const remaining = world.shards.filter((s) => !s.found);
   const wantShard = remaining.length > 0 && Math.floor(state.elapsed / 5) % 2 === 1;
+
   let target = world.crystal;
   let label = 'crystal';
   if (wantShard) {
-    let best = remaining[0];
-    let bestDist = Infinity;
-    for (const s of remaining) {
-      const d = Math.hypot(s.x - player.x, s.z - player.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = s;
+    let nearest = remaining[0];
+    let nearestDist = Infinity;
+    for (const shard of remaining) {
+      const d = Math.hypot(shard.x - player.x, shard.z - player.z);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = shard;
       }
     }
-    target = best;
+    target = nearest;
     label = 'shard';
   }
+
   const dx = target.x + 0.5 - player.x;
   const dz = target.z + 0.5 - player.z;
   const dy = target.y + 0.5 - player.y;
-  const bearing = Math.atan2(dx, -dz);
-  let rel = bearing - player.yaw;
-  while (rel > Math.PI) rel -= Math.PI * 2;
-  while (rel < -Math.PI) rel += Math.PI * 2;
+  let relative = Math.atan2(dx, -dz) - player.yaw;
+  while (relative > Math.PI) relative -= Math.PI * 2;
+  while (relative < -Math.PI) relative += Math.PI * 2;
+
   const rise = dy > 2 ? '↑ ' : dy < -2 ? '↓ ' : '';
-  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise, label);
+  hud.setCompass((relative * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise, label);
 }
 
-/** Keep the humanoid figure, its eyes, or the first-person hands in step with the stack. */
+/** Keep the figure, its eyes, the hands and the lamp in step with the stack and the camera. */
 function updateView() {
-  renderer.setLamp(player.x, player.y + 1.2, player.z, state.mode === 'play' && body.top() === SHIMMER);
+  const playing = state.mode === 'play';
+  renderer.setLamp(player.x, player.y + 1.2, player.z, playing && body.top() === SHIMMER);
   renderer.setDebris(debris.length ? buildDebris(debris) : null);
-  if (state.mode === 'play' || state.mode === 'title') {
+
+  // The beacon hangs over the crystal on the title screen and during play, never after.
+  if (playing || state.mode === 'title') {
     const c = world.crystal;
     renderer.setBeacon({ x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5 });
   } else {
     renderer.setBeacon(null);
   }
-  const moving = state.mode === 'play' ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
+
+  const moving = playing ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
+
   if (state.thirdPerson) {
     const cam = player.camera(true, body.size());
-    const fx = Math.sin(player.yaw);
-    const fz = -Math.cos(player.yaw);
-    const eyeSide = (cam.x - player.x) * fx + (cam.z - player.z) * fz > 0 ? 1 : -1;
-    const fig = buildGolem(body.list(), player.x, player.y, player.z, {
+    const forwardX = Math.sin(player.yaw);
+    const forwardZ = -Math.cos(player.yaw);
+    const eyeSide = (cam.x - player.x) * forwardX + (cam.z - player.z) * forwardZ > 0 ? 1 : -1;
+    const figure = buildGolem(body.list(), player.x, player.y, player.z, {
       yaw: player.yaw,
       walk: player.bobPhase,
       moving,
       time: state.elapsed,
       eyeSide,
     });
-    renderer.setGolem(fig.vertices);
-    renderer.setEyes(fig.eyes);
+    renderer.setGolem(figure.vertices);
+    renderer.setEyes(figure.eyes);
     return;
   }
+
   renderer.setEyes(null);
-  if (state.mode === 'play') {
+  if (playing) {
     renderer.setGolem(
       buildHands(body.list(), player.camera(false, body.size()), player.yaw, player.pitch, {
         walk: player.bobPhase,
@@ -434,40 +515,54 @@ function updateView() {
   }
 }
 
-function step(dt) {
+// ---------------------------------------------------------------------------
+// The frame
+// ---------------------------------------------------------------------------
+
+function tickSparks(dt) {
   for (let i = sparks.length - 1; i >= 0; i--) {
-    const s = sparks[i];
-    s.life -= dt;
-    if (s.life <= 0) {
+    const spark = sparks[i];
+    spark.life -= dt;
+    if (spark.life <= 0) {
       sparks.splice(i, 1);
       continue;
     }
-    s.vy -= 9 * dt;
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    s.z += s.vz * dt;
+    spark.vy -= 9 * dt;
+    spark.x += spark.vx * dt;
+    spark.y += spark.vy * dt;
+    spark.z += spark.vz * dt;
   }
+}
 
+function tickDebris(dt) {
   for (let i = debris.length - 1; i >= 0; i--) {
-    const d = debris[i];
-    d.life -= dt;
-    if (d.life <= 0 || d.y < -12) {
+    const chunk = debris[i];
+    chunk.life -= dt;
+    if (chunk.life <= 0 || chunk.y < -12) {
       debris.splice(i, 1);
       continue;
     }
-    d.vy -= 16 * dt;
-    d.x += d.vx * dt;
-    d.y += d.vy * dt;
-    d.z += d.vz * dt;
-    if (d.vy < 0 && world.solid(Math.floor(d.x), Math.floor(d.y - d.size * 0.5), Math.floor(d.z))) {
-      d.y = Math.floor(d.y - d.size * 0.5) + 1 + d.size * 0.5 + 0.002;
-      d.vy = -d.vy * 0.34;
-      d.vx *= 0.62;
-      d.vz *= 0.62;
-      d.spin *= 0.7;
+    chunk.vy -= 16 * dt;
+    chunk.x += chunk.vx * dt;
+    chunk.y += chunk.vy * dt;
+    chunk.z += chunk.vz * dt;
+
+    // Bounce off the first solid block below the cube, losing most of the energy.
+    const below = Math.floor(chunk.y - chunk.size * 0.5);
+    if (chunk.vy < 0 && world.solid(Math.floor(chunk.x), below, Math.floor(chunk.z))) {
+      chunk.y = below + 1 + chunk.size * 0.5 + 0.002;
+      chunk.vy = -chunk.vy * 0.34;
+      chunk.vx *= 0.62;
+      chunk.vz *= 0.62;
+      chunk.spin *= 0.7;
     }
-    d.rot += d.spin * dt;
+    chunk.rot += chunk.spin * dt;
   }
+}
+
+function step(dt) {
+  tickSparks(dt);
+  tickDebris(dt);
 
   if (state.mode !== 'play') {
     hud.setTarget(null);
@@ -477,15 +572,18 @@ function step(dt) {
 
   state.elapsed += dt;
   hud.setTimer(state.elapsed);
+
   const look = input.takeLook();
   player.look(look.x, look.y);
   player.stackSize = body.size();
   player.topId = body.top();
   player.update(dt, input);
   updateTarget();
-  // A tall body narrows the view; a light one widens it.
+
+  // A tall body narrows the view; a light one widens it, and a dash stretches it.
   const targetFov = 73 - Math.min(body.size(), 18) * 0.33 + (player.dash > 0 ? 9 : 0);
   player.fov += (targetFov - player.fov) * Math.min(1, dt * 4);
+
   growth.tick(dt);
   if (world.dirty) upload();
   checkLanding();
@@ -495,10 +593,10 @@ function step(dt) {
     return;
   }
 
-  // Last block: red vignette and a heartbeat, gone the moment the stack grows.
-  const low = body.size() === 1;
-  hud.setLowStack(low);
-  if (low) {
+  // Down to the last block: red vignette and a heartbeat until the stack grows again.
+  const lastBlock = body.size() === 1;
+  hud.setLowStack(lastBlock);
+  if (lastBlock) {
     heartTimer -= dt;
     if (heartTimer <= 0) {
       audio.heart();
@@ -507,6 +605,7 @@ function step(dt) {
   } else {
     heartTimer = 0;
   }
+
   updateCompass();
 
   // Pale motes drift off the crystal so the goal reads across the island.
@@ -514,7 +613,14 @@ function step(dt) {
   if (moteTimer <= 0) {
     moteTimer = 0.34;
     const c = world.crystal;
-    burst(c.x + 0.5 + (Math.random() - 0.5) * 2.2, c.y - 0.2, c.z + 0.5 + (Math.random() - 0.5) * 2.2, [0.72, 0.92, 1], 1, 0.55);
+    burst(
+      c.x + 0.5 + (Math.random() - 0.5) * 2.2,
+      c.y - 0.2,
+      c.z + 0.5 + (Math.random() - 0.5) * 2.2,
+      [0.72, 0.92, 1],
+      1,
+      0.55
+    );
   }
 
   if (player.y < CEILING.fallBelowY) {
@@ -528,6 +634,10 @@ function step(dt) {
     hud.setHint('ten blocks: the crystal will yield now');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
 
 function onMouseDown(button) {
   if (shot) return;
@@ -552,25 +662,31 @@ input.onLockChange = (locked) => {
   if (!locked && state.mode === 'play' && !shot) hud.setHint('paused: click to take the island back');
 };
 
-window.addEventListener('keydown', (e) => {
+window.addEventListener('keydown', (event) => {
   if (shot) return;
-  if (e.code === 'KeyM') {
+  if (event.code === 'KeyM') {
     const muted = audio.toggleMute();
     hud.toast(muted ? 'sound off' : 'sound on', 1.2);
   }
-  if (e.code === 'KeyR' && (state.mode === 'win' || state.mode === 'lose')) restart(baseSeed + 1);
-  if (e.code === 'KeyQ') shedDash();
-  if (e.code === 'KeyV') {
+  if (event.code === 'KeyR' && (state.mode === 'win' || state.mode === 'lose')) restart(baseSeed + 1);
+  if (event.code === 'KeyQ') shedDash();
+  if (event.code === 'KeyV') {
     state.thirdPerson = !state.thirdPerson;
     hud.toast(state.thirdPerson ? 'third person: your body is a stack' : 'first person', 1.4);
   }
 });
 
-let last = performance.now();
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+let previousFrame = performance.now();
+
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
+  const dt = Math.min(0.05, (now - previousFrame) / 1000);
+  previousFrame = now;
   if (shot) {
+    // Staged scenes advance on a fixed tick so a screenshot is repeatable.
     step(Math.min(dt, 0.016));
     updateView();
     renderer.draw(player.camera(state.thirdPerson, body.size()), sparks);
