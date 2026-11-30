@@ -2,7 +2,7 @@
 // into one loop. Physics and rendering live in their own modules; this file owns the rules
 // between them: what mining and placing do, what a hard landing costs, and when a run ends.
 
-import { AIR, BODY, BLOCKS, blockName, CEILING, CRYSTAL, FLINT, PALETTE_HUD, SHARD, SHIMMER, SLATE } from './config.js';
+import { AIR, BODY, BLOCKS, blockName, CEILING, CRYSTAL, FLINT, PALETTE_HUD, PLAYER, SHARD, SHIMMER, SLATE } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './renderer.js';
 import { Player } from './player.js';
@@ -301,16 +301,16 @@ function cut() {
   }
 }
 
-/** Would a block at this cell intersect the walker's box? */
+/** Would a block at this cell intersect the walker's box? Sized from PLAYER, like physics. */
 function overlapsPlayer(x, y, z) {
-  const radius = 0.3;
+  const { radius, height } = PLAYER;
   return (
     x + 1 > player.x - radius &&
     x < player.x + radius &&
     z + 1 > player.z - radius &&
     z < player.z + radius &&
     y + 1 > player.y &&
-    y < player.y + 1.78
+    y < player.y + height
   );
 }
 
