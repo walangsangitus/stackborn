@@ -8,6 +8,14 @@
 import { ATLAS_TILES, PALETTE } from './config.js';
 import { mulberry32 } from './random.js';
 
+// The distant haze fades through three stops from the horizon upward: the amber of the low
+// sun, a rose band above it, then the dusk blue that the sky's own gradient ends in.
+const FOG_STOPS = {
+  low: [0.94, 0.58, 0.30],
+  mid: [0.62, 0.29, 0.34],
+  high: [0.15, 0.14, 0.30],
+};
+
 // ---------------------------------------------------------------------------
 // Shader sources
 // ---------------------------------------------------------------------------
@@ -58,11 +66,13 @@ varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
 varying vec3 vWorld;
+varying float vScreenY;
 void main() {
   vec4 vp = uView * vec4(aPos, 1.0);
   gl_Position = uProj * vp;
   vDist = length(vp.xyz);
   vWorld = aPos;
+  vScreenY = gl_Position.y / max(gl_Position.w, 0.0001);
   vShade = aShade;
   vGlow = aGlow;
   vColor = aColor;
@@ -77,22 +87,35 @@ varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
 varying vec3 vWorld;
+varying float vScreenY;
 uniform sampler2D uAtlas;
 uniform vec3 uFogColor;
+uniform vec3 uFogLow;
+uniform vec3 uFogMid;
+uniform vec3 uFogHigh;
 uniform float uFogNear;
 uniform float uFogFar;
 uniform vec3 uLightPos;
 uniform float uLightOn;
+uniform float uTime;
 void main() {
   vec4 tex = texture2D(uAtlas, vUV);
   vec3 base = tex.rgb * vColor;
   vec3 lit = base * vShade;
-  vec3 warm = base * 1.5 + vec3(0.10, 0.07, 0.03);
+  // Growing things breathe: one slow sine drives every glowing block at once.
+  float breath = 0.86 + 0.14 * sin(uTime * 2.1 + vWorld.x * 0.55 + vWorld.z * 0.75 + vWorld.y * 0.3);
+  vec3 warm = (base * 1.5 + vec3(0.10, 0.07, 0.03)) * breath;
   lit = mix(lit, warm, clamp(vGlow, 0.0, 1.0));
   float lamp = uLightOn * smoothstep(6.0, 0.0, distance(vWorld, uLightPos));
   lit += vec3(1.0, 0.66, 0.3) * lamp * 0.6;
+  // The far haze is a gradient, not a flat wash: amber at the horizon, then rose, then
+  // the dusk blue of the sky's upper band.
+  float up = clamp(vScreenY * 0.5 + 0.5, 0.0, 1.0);
+  vec3 haze = mix(uFogLow, uFogMid, smoothstep(0.0, 0.52, up));
+  haze = mix(haze, uFogHigh, smoothstep(0.52, 1.0, up));
+  haze = mix(haze, uFogColor, 0.35);
   float fog = smoothstep(uFogNear, uFogFar, vDist);
-  lit = mix(lit, uFogColor, fog * 0.92);
+  lit = mix(lit, haze, fog * 0.92);
   gl_FragColor = vec4(lit, 1.0);
 }`;
 
@@ -419,6 +442,9 @@ export class Renderer {
     this.beacon = null;
     this.eyes = null;
     this.lamp = { x: 0, y: -999, z: 0, on: false };
+    this.motes = null;
+    this.shakeMag = 0;
+    this.shakeUntil = 0;
 
     this.skyProgram = linkProgram(gl, SKY_VERT, SKY_FRAG);
     this.worldProgram = linkProgram(gl, WORLD_VERT, WORLD_FRAG);
@@ -435,10 +461,14 @@ export class Renderer {
       view: gl.getUniformLocation(this.worldProgram, 'uView'),
       atlas: gl.getUniformLocation(this.worldProgram, 'uAtlas'),
       fogColor: gl.getUniformLocation(this.worldProgram, 'uFogColor'),
+      fogLow: gl.getUniformLocation(this.worldProgram, 'uFogLow'),
+      fogMid: gl.getUniformLocation(this.worldProgram, 'uFogMid'),
+      fogHigh: gl.getUniformLocation(this.worldProgram, 'uFogHigh'),
       fogNear: gl.getUniformLocation(this.worldProgram, 'uFogNear'),
       fogFar: gl.getUniformLocation(this.worldProgram, 'uFogFar'),
       lightPos: gl.getUniformLocation(this.worldProgram, 'uLightPos'),
       lightOn: gl.getUniformLocation(this.worldProgram, 'uLightOn'),
+      time: gl.getUniformLocation(this.worldProgram, 'uTime'),
     };
     this.spriteUniforms = {
       proj: gl.getUniformLocation(this.spriteProgram, 'uProj'),
@@ -555,6 +585,36 @@ export class Renderer {
     this.beacon = at || null;
   }
 
+  /**
+   * Where the ambient life hangs: a cluster per glowing landmark, plus the emitters over
+   * the canyon. Positions are fixed; only the drift is animated.
+   */
+  setMotes(motes) {
+    this.motes = motes && motes.clusters && motes.clusters.length ? motes : null;
+  }
+
+  /** Kick the camera for 150ms; strength is in block units at full amplitude. */
+  shake(strength = 1) {
+    this.shakeMag = Math.max(this.shakeMag, strength);
+    this.shakeUntil = performance.now() + 150;
+  }
+
+  /** The decaying jolt added to the eye and look-at point while a shake runs. */
+  shakeOffset(now) {
+    if (this.shakeMag <= 0) return null;
+    if (now >= this.shakeUntil) {
+      this.shakeMag = 0;
+      return null;
+    }
+    const left = (this.shakeUntil - now) / 150;
+    const amp = this.shakeMag * 0.17 * left * left;
+    return [
+      Math.sin(now * 0.097) * amp,
+      Math.sin(now * 0.131 + 1.7) * amp * 0.8,
+      Math.cos(now * 0.113) * amp,
+    ];
+  }
+
   draw(camera, sparks) {
     const gl = this.gl;
     this.resize();
@@ -569,10 +629,12 @@ export class Renderer {
     const forwardX = Math.sin(camera.yaw) * cosPitch;
     const forwardY = Math.sin(camera.pitch);
     const forwardZ = -Math.cos(camera.yaw) * cosPitch;
+    // A jolt from a crumble or a hard landing pushes eye and look-at point together.
+    const jolt = this.shakeOffset(performance.now()) || [0, 0, 0];
     viewMatrix(
       this.view,
-      [camera.x, camera.y, camera.z],
-      [camera.x + forwardX, camera.y + forwardY, camera.z + forwardZ],
+      [camera.x + jolt[0], camera.y + jolt[1], camera.z + jolt[2]],
+      [camera.x + forwardX + jolt[0], camera.y + forwardY + jolt[1], camera.z + forwardZ + jolt[2]],
       [0, 1, 0]
     );
 
@@ -580,10 +642,14 @@ export class Renderer {
     gl.uniformMatrix4fv(this.worldUniforms.proj, false, this.proj);
     gl.uniformMatrix4fv(this.worldUniforms.view, false, this.view);
     gl.uniform3fv(this.worldUniforms.fogColor, PALETTE.fog);
+    gl.uniform3fv(this.worldUniforms.fogLow, FOG_STOPS.low);
+    gl.uniform3fv(this.worldUniforms.fogMid, FOG_STOPS.mid);
+    gl.uniform3fv(this.worldUniforms.fogHigh, FOG_STOPS.high);
     gl.uniform1f(this.worldUniforms.fogNear, PALETTE.fogNear);
     gl.uniform1f(this.worldUniforms.fogFar, PALETTE.fogFar);
     gl.uniform3f(this.worldUniforms.lightPos, this.lamp.x, this.lamp.y, this.lamp.z);
     gl.uniform1f(this.worldUniforms.lightOn, this.lamp.on ? 1 : 0);
+    gl.uniform1f(this.worldUniforms.time, performance.now() * 0.001);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.uniform1i(this.worldUniforms.atlas, 0);
@@ -594,6 +660,7 @@ export class Renderer {
 
     if (this.targetBox) this.drawTargetBox();
     if (this.beacon) this.drawBeacon();
+    if (this.motes) this.drawMotes();
     if (sparks && sparks.length > 0) this.drawSparks(sparks);
     if (this.eyes) this.drawEyes(this.eyes);
 
@@ -701,6 +768,60 @@ export class Renderer {
     // The crystal itself is the source of all that light.
     push(b.x, b.y + 0.6, b.z, 0.7, 0.98, 1.2, 4.2);
 
+    const data = new Float32Array(pts.length * 7);
+    for (let i = 0; i < pts.length; i++) writeSprite(data, i, pts[i]);
+    this.blitPoints(data, pts.length);
+  }
+
+  /**
+   * Ambient life: slow motes climbing around each glowing cluster, and a handful of
+   * fireflies wandering the canyon. All positions are derived from the clock, so no state
+   * is carried between frames — one batch upload and one draw call.
+   */
+  drawMotes() {
+    const m = this.motes;
+    const t = performance.now() * 0.001;
+    const pts = [];
+
+    // Sparkle motes: a dozen per cluster, each on its own orbit and rise cycle.
+    for (let c = 0; c < m.clusters.length; c++) {
+      const cluster = m.clusters[c];
+      for (let i = 0; i < 12; i++) {
+        const phase = i * 2.399963 + c * 1.37;
+        const rise = (t * 0.19 + i * 0.137 + c * 0.21) % 1;
+        const swell = Math.sin(rise * Math.PI);
+        if (swell < 0.06) continue;
+        const spread = (0.75 + (i % 5) * 0.38) * (0.7 + rise * 0.7);
+        const angle = phase + t * 0.33 + rise * 0.9;
+        pts.push({
+          x: cluster.x + Math.cos(angle) * spread,
+          y: cluster.y + 0.35 + rise * 4.4,
+          z: cluster.z + Math.sin(angle) * spread,
+          color: [0.58 * swell, 0.86 * swell, 1.0 * swell],
+          size: 0.2 + swell * 0.34,
+        });
+      }
+    }
+
+    // Fireflies: a few slow amber lights wandering along the canyon floor.
+    const c = m.canyon;
+    if (c) {
+      for (let i = 0; i < 7; i++) {
+        const drift = t * 0.16 + i * 0.9;
+        const across = Math.sin(drift * 1.7) * 2.6;
+        const z = c.z0 + ((i / 7) * (c.z1 - c.z0) + Math.sin(drift * 0.7) * 5 + ((t * 0.9 + i * 6.1) % 6)) % (c.z1 - c.z0);
+        const glow = 0.5 + 0.5 * Math.sin(t * 1.7 + i * 2.1);
+        pts.push({
+          x: c.x + 1.8 + across,
+          y: c.y + 1.2 + Math.sin(t * 0.8 + i) * 0.9,
+          z,
+          color: [0.95 * glow, 0.72 * glow, 0.26 * glow],
+          size: 0.22 + glow * 0.16,
+        });
+      }
+    }
+
+    if (pts.length === 0) return;
     const data = new Float32Array(pts.length * 7);
     for (let i = 0; i < pts.length; i++) writeSprite(data, i, pts[i]);
     this.blitPoints(data, pts.length);

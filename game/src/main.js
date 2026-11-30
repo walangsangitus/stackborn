@@ -190,6 +190,7 @@ function newGame(seed) {
   hud.showTitle();
   hud.setHint('click to set foot on the island');
 
+  renderer.setMotes(ambientEmitters());
   seedAmbient();
   upload();
   syncBody();
@@ -247,6 +248,7 @@ function lose(why) {
 function crumble() {
   hud.setBody([], 0);
   burst(player.x, player.y + 0.8, player.z, [0.7, 0.62, 0.48], 30, 3.2);
+  renderer.shake(1.7);
   lose('your body crumbled to nothing');
 }
 
@@ -381,6 +383,7 @@ function checkLanding() {
 
   state.shed += lost.length;
   audio.heavyThud(lost.length);
+  renderer.shake(0.55 + Math.min(1.1, lost.length * 0.22));
   burst(player.x, player.y + 0.4, player.z, [0.68, 0.6, 0.46], 10 + lost.length * 2, 2.8);
 
   // Each lost block becomes a tumbling cube thrown outward from the feet.
@@ -466,6 +469,30 @@ function updateCompass() {
 
   const rise = dy > 2 ? '↑ ' : dy < -2 ? '↓ ' : '';
   hud.setCompass((relative * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise, label);
+}
+
+/**
+ * Where the ambient life hangs: one glow cluster per lit landmark, plus the span of the
+ * canyon whose fireflies drift along it. Sampled once, when the island is built.
+ */
+function ambientEmitters() {
+  const c = world.crystal;
+  const clusters = [{ x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5 }];
+  for (const shard of world.shards) {
+    clusters.push({ x: shard.x + 0.5, y: shard.y + 0.6, z: shard.z + 0.5 });
+  }
+
+  const crack = world.canyonInfo;
+  let floorY = 25;
+  if (crack) {
+    const probe = world.topAt(Math.round(crack.cx + 4), crack.z0 + 2);
+    if (probe > 4) floorY = probe + 0.5;
+  }
+
+  return {
+    clusters,
+    canyon: crack ? { x: crack.cx, y: floorY, z0: crack.z0, z1: crack.z1 } : null,
+  };
 }
 
 /** Keep the figure, its eyes, the hands and the lamp in step with the stack and the camera. */
