@@ -397,6 +397,12 @@ function updateCompass() {
 function updateView() {
   renderer.setLamp(player.x, player.y + 1.2, player.z, state.mode === 'play' && body.top() === SHIMMER);
   renderer.setDebris(debris.length ? buildDebris(debris) : null);
+  if (state.mode === 'play' || state.mode === 'title') {
+    const c = world.crystal;
+    renderer.setBeacon({ x: c.x + 0.5, y: c.y + 0.5, z: c.z + 0.5 });
+  } else {
+    renderer.setBeacon(null);
+  }
   const moving = state.mode === 'play' ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
   if (state.thirdPerson) {
     const cam = player.camera(true, body.size());

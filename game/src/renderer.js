@@ -366,6 +366,7 @@ export class Renderer {
       color: gl.getUniformLocation(this.lineProgram, 'uColor'),
     };
     this.targetBox = null;
+    this.beacon = null;
 
     this.skyVao = gl.createVertexArray();
     gl.bindVertexArray(this.skyVao);
@@ -520,6 +521,11 @@ export class Renderer {
     this.targetBox = box || null;
   }
 
+  /** The crystal's sky beam and halo; null hides them. */
+  setBeacon(at) {
+    this.beacon = at || null;
+  }
+
   draw(camera, sparks) {
     const gl = this.gl;
     this.resize();
@@ -568,6 +574,7 @@ export class Renderer {
     }
 
     if (this.targetBox) this.drawTargetBox();
+    if (this.beacon) this.drawBeacon();
     if (sparks && sparks.length > 0) this.drawSparks(sparks);
     if (this.eyes) this.drawEyes(this.eyes);
     gl.bindVertexArray(null);
@@ -618,6 +625,62 @@ export class Renderer {
       data[i * 7 + 6] = e.size;
     }
     this.blitPoints(data, eyes.length);
+  }
+
+  /** A tall additive beam over the crystal plus a halo whose bright arc turns. */
+  drawBeacon() {
+    const b = this.beacon;
+    const t = (performance.now() * 0.001) % 1000;
+    const pts = [];
+    const push = (x, y, z, r, g, bl, size) => pts.push({ x, y, z, color: [r, g, bl], size });
+
+    // Beam: wide soft glow plus a brighter core, climbing into the sky.
+    const segments = 46;
+    const base = b.y + 0.7;
+    for (let i = 0; i < segments; i++) {
+      const k = i / (segments - 1);
+      const flicker = 0.9 + 0.1 * Math.sin(t * 2.2 + i * 0.7);
+      const fade = Math.pow(1 - k, 0.6);
+      const x = b.x + Math.sin(i * 1.7 + t * 0.35) * 0.07;
+      const z = b.z + Math.cos(i * 2.1 + t * 0.3) * 0.07;
+      // Broad cyan envelope.
+      push(x, base + k * 30, z, 0.16 * flicker, 0.46 * flicker, 0.78 * flicker, 8.4 - k * 3.4);
+      // White-hot filament down the middle.
+      push(x, base + k * 30, z, 0.5 * fade, 0.82 * fade, 1.0 * fade, 2.2 - k * 0.9);
+    }
+
+    // Halo: a ring of points with a bright arc that rotates around the spire.
+    const ring = 48;
+    const radius = 2.1;
+    for (let i = 0; i < ring; i++) {
+      const a = (i / ring) * Math.PI * 2;
+      const hot = Math.pow(Math.max(0, Math.cos(a - t * 1.9)), 6);
+      push(
+        b.x + Math.cos(a) * radius,
+        b.y + 0.95 + Math.sin(a * 3 + t * 1.2) * 0.08,
+        b.z + Math.sin(a) * radius,
+        0.22 + 0.62 * hot,
+        0.5 + 0.42 * hot,
+        0.8 + 0.3 * hot,
+        1.2 + 1.4 * hot
+      );
+    }
+
+    // A hot core so the crystal itself reads as the source.
+    push(b.x, b.y + 0.6, b.z, 0.7, 0.98, 1.2, 4.2);
+
+    const data = new Float32Array(pts.length * 7);
+    for (let i = 0; i < pts.length; i++) {
+      const s = pts[i];
+      data[i * 7 + 0] = s.x;
+      data[i * 7 + 1] = s.y;
+      data[i * 7 + 2] = s.z;
+      data[i * 7 + 3] = s.color[0];
+      data[i * 7 + 4] = s.color[1];
+      data[i * 7 + 5] = s.color[2];
+      data[i * 7 + 6] = s.size;
+    }
+    this.blitPoints(data, pts.length);
   }
 
   drawSparks(sparks) {
