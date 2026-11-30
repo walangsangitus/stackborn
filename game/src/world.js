@@ -1,99 +1,204 @@
-// The block grid: generation from a seed (rolling ground, a dirt crust over stone, sand pockets,
-// six gems in the stone and lava pools at the bottom), reading and writing cells, digging and
-// placing, and the twist: sand that nothing holds up falls, a tile at a time.
-import { AIR, BEDROCK, BLOCKS, DIRT, FALL_EVERY, GEM, GEMS, GRASS, LAVA, LAVA_POOLS, SAND, STONE, WORLD } from './config.js';
+// The voxel world: a floating loam island, drifting shards, and the far Emberstone.
 
-export function createWorld(random) {
-  const w = WORLD.width;
-  const h = WORLD.height;
-  const cells = new Uint8Array(w * h);
-  const state = { cells, gems: [], surface: new Int16Array(w), fallClock: 0 };
+import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
+import { fbm2, hash3, mulberry32 } from './random.js';
 
-  const index = (x, y) => y * w + x;
-  const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
-  const get = (x, y) => (inside(x, y) ? cells[index(x, y)] : BEDROCK);
-  const set = (x, y, id) => {
-    if (inside(x, y)) cells[index(x, y)] = id;
-  };
-  const solid = (x, y) => BLOCKS[get(x, y)].solid;
-
-  function generate() {
-    cells.fill(AIR);
-    state.gems.length = 0;
-    let ground = WORLD.surface;
-    for (let x = 0; x < w; x += 1) {
-      ground += Math.round((random() - 0.5) * 2.2);
-      ground = Math.max(WORLD.surface - 4, Math.min(WORLD.surface + 4, ground));
-      state.surface[x] = ground;
-      for (let y = ground; y < h; y += 1) {
-        const depth = y - ground;
-        set(x, y, depth === 0 ? GRASS : depth < 4 ? DIRT : STONE);
-      }
-      set(x, h - 1, BEDROCK);
-    }
-    // Sand pockets just under the crust.
-    for (let pocket = 0; pocket < 9; pocket += 1) {
-      const cx = Math.floor(random() * w);
-      const cy = state.surface[cx] + 3 + Math.floor(random() * 6);
-      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -2; dx <= 2; dx += 1) if (get(cx + dx, cy + dy) === STONE) set(cx + dx, cy + dy, SAND);
-    }
-    // Lava pools near the bottom, each a shallow basin.
-    for (let pool = 0; pool < LAVA_POOLS; pool += 1) {
-      const cx = 6 + Math.floor(random() * (w - 12));
-      for (let dx = -3; dx <= 3; dx += 1) for (let dy = 0; dy < 2; dy += 1) set(cx + dx, h - 3 - dy, LAVA);
-    }
-    // The gems, spread across the width and buried in stone.
-    for (let gem = 0; gem < GEMS; gem += 1) {
-      const x = Math.floor(((gem + 0.5) / GEMS) * w + (random() - 0.5) * 6);
-      const y = state.surface[Math.max(0, Math.min(w - 1, x))] + 7 + Math.floor(random() * (h - WORLD.surface - 14));
-      set(x, y, GEM);
-      state.gems.push([x, y]);
-    }
+export class World {
+  constructor(seed) {
+    this.seed = seed >>> 0;
+    this.data = new Uint8Array(WORLD_W * WORLD_H * WORLD_D);
+    this.dirty = true;
+    this.ember = { x: 0, y: 0, z: 0 };
+    this.spawn = { x: 0, y: 0, z: 0 };
+    this.carve();
   }
 
-  /** Dig the cell; returns the block that was there (grass digs out as dirt), or AIR when nothing could be dug. */
-  function dig(x, y) {
-    const id = get(x, y);
-    if (id === AIR || id === BEDROCK || id === LAVA || !inside(x, y)) return AIR;
-    set(x, y, AIR);
-    return id === GRASS ? DIRT : id;
+  width() {
+    return WORLD_W;
   }
 
-  /** Place block `id` in an empty cell; false when the cell is taken. */
-  function place(x, y, id) {
-    if (!inside(x, y) || get(x, y) !== AIR) return false;
-    set(x, y, id);
+  height() {
+    return WORLD_H;
+  }
+
+  depth() {
+    return WORLD_D;
+  }
+
+  index(x, y, z) {
+    return (y * WORLD_D + z) * WORLD_W + x;
+  }
+
+  inBounds(x, y, z) {
+    return x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H && z >= 0 && z < WORLD_D;
+  }
+
+  get(x, y, z) {
+    if (!this.inBounds(x, y, z)) return AIR;
+    return this.data[(y * WORLD_D + z) * WORLD_W + x];
+  }
+
+  set(x, y, z, id) {
+    if (!this.inBounds(x, y, z)) return false;
+    const i = (y * WORLD_D + z) * WORLD_W + x;
+    if (this.data[i] === id) return false;
+    this.data[i] = id;
+    this.dirty = true;
     return true;
   }
 
-  /** The twist: every loose block with air (or lava) under it drops one tile. Returns how many fell. */
-  function settle(dt) {
-    state.fallClock += dt;
-    if (state.fallClock < FALL_EVERY) return 0;
-    state.fallClock -= FALL_EVERY;
-    let fell = 0;
-    for (let y = h - 2; y >= 0; y -= 1) {
-      for (let x = 0; x < w; x += 1) {
-        const id = get(x, y);
-        if (!BLOCKS[id].loose) continue;
-        const below = get(x, y + 1);
-        if (below === AIR || below === LAVA) {
-          set(x, y + 1, below === LAVA ? STONE : id);
-          set(x, y, AIR);
-          fell += 1;
+  solid(x, y, z) {
+    return isSolid(this.get(x, y, z));
+  }
+
+  /** The highest solid block in a column, or -1 for open sky. */
+  topAt(x, z) {
+    for (let y = WORLD_H - 1; y >= 0; y--) {
+      if (this.get(x, y, z) !== AIR) return y;
+    }
+    return -1;
+  }
+
+  carve() {
+    const rnd = mulberry32(this.seed ^ 0x9e3779b9);
+    const homeCx = 40;
+    const homeCz = 40;
+    this.island(homeCx, homeCz, 16.5, 26, 9, 1, true, rnd);
+
+    const farCx = 95;
+    const farCz = 40;
+    this.island(farCx, farCz, 7.5, 27, 6, 2, false, rnd);
+    const emberY = this.topAt(farCx, farCz) + 1;
+    this.set(farCx, emberY, farCz, EMBER);
+    this.ember = { x: farCx, y: emberY, z: farCz };
+
+    // Drifting shards: small stepping stones with a bud or two of glimmer.
+    const shards = [
+      { x: 61, z: 27, r: 2.6, lanterns: 2 },
+      { x: 66, z: 55, r: 2.2, lanterns: 1 },
+      { x: 55, z: 60, r: 2.0, lanterns: 1 },
+      { x: 78, z: 24, r: 2.4, lanterns: 2 },
+    ];
+    for (const s of shards) this.shard(s.x, s.z, s.r, s.lanterns, rnd);
+
+    this.roots(homeCx, homeCz, 16.5, 3);
+    this.roots(farCx, farCz, 7.5, 4);
+    for (const s of shards) this.roots(s.x, s.z, s.r, 5);
+
+    // A few buds on the home island so the first harvest is a walk, not a wait.
+    const homeBuds = [
+      { x: homeCx - 6, z: homeCz + 5 },
+      { x: homeCx + 7, z: homeCz - 4 },
+      { x: homeCx + 2, z: homeCz + 9 },
+    ];
+    for (const b of homeBuds) {
+      const y = this.topAt(b.x, b.z);
+      if (y > 0) this.set(b.x, y, b.z, LANTERN);
+    }
+
+    const sx = homeCx + 1;
+    const sz = homeCz + 1;
+    const sy = this.topAt(sx, sz) + 1;
+    this.spawn = { x: sx + 0.5, y: sy + 0.01, z: sz + 0.5 };
+    this.dirty = true;
+  }
+
+  island(cx, cz, baseRadius, topY, depth, salt, home, rnd) {
+    for (let x = 0; x < WORLD_W; x++) {
+      for (let z = 0; z < WORLD_D; z++) {
+        const dx = x - cx;
+        const dz = z - cz;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        const wob = fbm2(x * 0.11, z * 0.11, this.seed + salt * 31) * 5 - 2.5;
+        const radius = baseRadius + wob;
+        if (dist > radius) continue;
+        const rim = 1 - dist / Math.max(radius, 1);
+        const bump = fbm2(x * 0.17, z * 0.17, this.seed + salt * 17) * 5.2 - 2.6;
+        const ridge = (fbm2(x * 0.052, z * 0.052, this.seed + salt * 7) - 0.5) * 6.5;
+        const top = Math.round(topY + bump + ridge + rim * 2.2);
+        const thick = Math.max(2, Math.round(1 + rim * depth + (bump > 0.6 ? 1 : 0)));
+        for (let y = top; y > top - thick; y--) {
+          let id = FLINT;
+          const fromTop = top - y;
+          if (fromTop === 0) id = fbm2(x * 0.28, z * 0.28, this.seed + salt * 97) > 0.52 ? MOSS : SEDGE;
+          else if (fromTop <= 2) id = LOAM;
+          this.set(x, y, z, id);
+        }
+        if (home && rnd() < 0.009) {
+          const y = this.topAt(x, z);
+          if (y > 0) this.set(x, y + 1, z, FLINT);
         }
       }
     }
-    return fell;
   }
 
-  /** The top solid cell of column x. */
-  function topAt(x) {
-    for (let y = 0; y < h; y += 1) if (solid(x, y)) return y;
-    return h - 1;
+  shard(cx, cz, radius, lanterns, rnd) {
+    const topY = 24 + Math.round(hash3(cx, 0, cz, this.seed) * 6);
+    for (let x = 0; x < WORLD_W; x++) {
+      for (let z = 0; z < WORLD_D; z++) {
+        const dx = x - cx;
+        const dz = z - cz;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        const edge = radius + fbm2(x * 0.5, z * 0.5, this.seed + 5) * 1.2 - 0.6;
+        if (dist > edge) continue;
+        const top = topY + (dist > radius - 0.8 ? -1 : 0);
+        this.set(x, top, z, SEDGE);
+        this.set(x, top - 1, z, LOAM);
+        if (dist < radius - 1) this.set(x, top - 2, z, FLINT);
+      }
+    }
+    for (let i = 0; i < lanterns; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = rnd() * (radius - 0.9);
+      const x = Math.round(cx + Math.cos(a) * r);
+      const z = Math.round(cz + Math.sin(a) * r);
+      const y = this.topAt(x, z);
+      if (y > 0) this.set(x, y + 1, z, LANTERN);
+    }
   }
 
-  generate();
-  return { state, get, set, solid, dig, place, settle, topAt, generate, width: w, height: h };
+  /** Living roots hang from the underside of every island and shard. */
+  roots(cx, cz, radius, salt) {
+    const reach = Math.ceil(radius + 4);
+    for (let x = Math.max(0, Math.floor(cx - reach)); x < Math.min(WORLD_W, Math.ceil(cx + reach)); x++) {
+      for (let z = Math.max(0, Math.floor(cz - reach)); z < Math.min(WORLD_D, Math.ceil(cz + reach)); z++) {
+        const dist = Math.hypot(x - cx, z - cz);
+        if (dist < radius * 0.45 || dist > radius + 3) continue;
+        const top = this.topAt(x, z);
+        if (top < 0) continue;
+        let bottom = top;
+        while (bottom > 0 && this.solid(x, bottom - 1, z)) bottom--;
+        if (hash3(x, 3, z, this.seed + salt) > 0.74) continue;
+        const len = 1 + Math.floor(hash3(x, 5, z, this.seed + salt) * 4.5);
+        for (let k = 1; k <= len; k++) {
+          if (this.get(x, bottom - k, z) === AIR) this.set(x, bottom - k, z, PITH);
+        }
+        if (len >= 4 && hash3(x, 9, z, this.seed + salt) > 0.72) {
+          this.set(x, bottom - len - 1, z, LANTERN);
+        }
+      }
+    }
+  }
+
+  /** Pith grown into a bud turns to glimmer when cut. */
+  harvestValue(x, y, z) {
+    const id = this.get(x, y, z);
+    if (id === LANTERN) return { seeds: 1, glimmer: 1 };
+    if (id === PITH || id === LOAM || id === SEDGE || id === FLINT) return { seeds: 1, glimmer: 0 };
+    return null;
+  }
+
+  wakeEmber() {
+    const { x, y, z } = this.ember;
+    let placed = 0;
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      const bx = Math.round(x + Math.cos(ang) * 2);
+      const bz = Math.round(z + Math.sin(ang) * 2);
+      let by = this.topAt(bx, bz);
+      if (by < 0) by = y - 1;
+      if (this.set(bx, by + 1, bz, LANTERN)) placed++;
+    }
+    return placed;
+  }
 }
-

@@ -1,64 +1,216 @@
-// The digger: a box that walks, jumps and falls through the block grid, stopped by solid cells
-// on each axis in turn, and the reach test for which cell the mouse points at.
-import { LAVA, PLAYER } from './config.js';
+// The walker: keyboard movement, gravity, block collision and the block you are looking at.
 
-export function createPlayer(world) {
-  const body = { x: 0, y: 0, vx: 0, vy: 0, onGround: false, facing: 1 };
+import { PLAYER, isSolid, AIR } from './config.js';
 
-  function spawn(x) {
-    body.x = x + 0.5 - PLAYER.width / 2;
-    body.y = world.topAt(x) - PLAYER.height - 0.01;
-    body.vx = 0;
-    body.vy = 0;
-  }
+const EPS = 0.0004;
 
-  function blocked(x, y) {
-    const x0 = Math.floor(x);
-    const x1 = Math.floor(x + PLAYER.width - 1e-4);
-    const y0 = Math.floor(y);
-    const y1 = Math.floor(y + PLAYER.height - 1e-4);
-    for (let cy = y0; cy <= y1; cy += 1) for (let cx = x0; cx <= x1; cx += 1) if (world.solid(cx, cy)) return true;
-    return false;
-  }
-
-  /** Advance one step with `move` (-1, 0, 1) and `jump`; returns true when the body touches lava. */
-  function update(dt, move, jump) {
-    body.vx = move * PLAYER.speed;
-    if (move !== 0) body.facing = move;
-    if (jump && body.onGround) body.vy = -PLAYER.jump;
-    body.vy = Math.min(body.vy + PLAYER.gravity * dt, 30);
-
-    const nx = body.x + body.vx * dt;
-    if (!blocked(nx, body.y)) body.x = nx;
-    else body.vx = 0;
-
-    const ny = body.y + body.vy * dt;
-    body.onGround = false;
-    if (!blocked(body.x, ny)) body.y = ny;
-    else {
-      if (body.vy > 0) {
-        body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
-        body.onGround = true;
-      } else body.y = Math.ceil(ny);
-      body.vy = 0;
+function blocked(world, x, y, z, r, h) {
+  const minX = Math.floor(x - r);
+  const maxX = Math.floor(x + r - 1e-6);
+  const minY = Math.floor(y);
+  const maxY = Math.floor(y + h - 1e-6);
+  const minZ = Math.floor(z - r);
+  const maxZ = Math.floor(z + r - 1e-6);
+  for (let by = minY; by <= maxY; by++) {
+    for (let bz = minZ; bz <= maxZ; bz++) {
+      for (let bx = minX; bx <= maxX; bx++) {
+        if (isSolid(world.get(bx, by, bz))) return true;
+      }
     }
-    if (blocked(body.x, body.y)) body.y -= 1; // a block fell onto the player: step up out of it
-    const fx = Math.floor(body.x + PLAYER.width / 2);
-    const fy = Math.floor(body.y + PLAYER.height - 0.2);
-    return world.get(fx, fy) === LAVA || world.get(fx, fy + 1) === LAVA;
+  }
+  return false;
+}
+
+export class Player {
+  constructor(world) {
+    this.world = world;
+    this.x = 0;
+    this.y = 0;
+    this.z = 0;
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+    this.yaw = 0;
+    this.pitch = -0.1;
+    this.fov = 72;
+    this.onGround = false;
+    this.jumpBuffer = 0;
+    this.bob = 0;
+    this.bobPhase = 0;
+    this.spawn();
   }
 
-  /** Whether a cell is within reach of the player's middle. */
-  function reaches(cx, cy) {
-    const mx = body.x + PLAYER.width / 2;
-    const my = body.y + PLAYER.height / 2;
-    return Math.hypot(cx + 0.5 - mx, cy + 0.5 - my) <= PLAYER.reach;
+  spawn() {
+    const s = this.world.spawn;
+    this.x = s.x;
+    this.y = s.y;
+    this.z = s.z;
+    this.vx = this.vy = this.vz = 0;
+    this.yaw = -0.55;
+    this.pitch = -0.12;
+    this.onGround = false;
   }
 
-  /** Whether a cell overlaps the player's box (no placing a block inside yourself). */
-  function overlaps(cx, cy) {
-    return cx + 1 > body.x && cx < body.x + PLAYER.width && cy + 1 > body.y && cy < body.y + PLAYER.height;
+  look(dx, dy, sensitivity) {
+    const s = sensitivity ?? 0.0024;
+    this.yaw += dx * s;
+    this.pitch -= dy * s;
+    const limit = Math.PI / 2 - 0.02;
+    if (this.pitch > limit) this.pitch = limit;
+    if (this.pitch < -limit) this.pitch = -limit;
+    if (this.yaw > Math.PI) this.yaw -= Math.PI * 2;
+    if (this.yaw < -Math.PI) this.yaw += Math.PI * 2;
   }
 
-  return { body, spawn, update, reaches, overlaps };
+  eye() {
+    return { x: this.x, y: this.y + PLAYER.eye + Math.sin(this.bobPhase) * this.bob, z: this.z };
+  }
+
+  forward() {
+    const cp = Math.cos(this.pitch);
+    return { x: Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * cp };
+  }
+
+  update(dt, input) {
+    const { walk, sprint, accel, friction, gravity, jump, radius, height } = PLAYER;
+    const fwd = input.down('KeyW') || input.down('ArrowUp') ? 1 : 0;
+    const back = input.down('KeyS') || input.down('ArrowDown') ? 1 : 0;
+    const left = input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0;
+    const right = input.down('KeyD') || input.down('ArrowRight') ? 1 : 0;
+    const speed = input.down('ShiftLeft') || input.down('ShiftRight') ? sprint : walk;
+
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    let wishX = sin * (fwd - back) + cos * (right - left);
+    let wishZ = -cos * (fwd - back) + sin * (right - left);
+    const len = Math.hypot(wishX, wishZ);
+    if (len > 1) {
+      wishX /= len;
+      wishZ /= len;
+    }
+
+    const targetX = wishX * speed;
+    const targetZ = wishZ * speed;
+    const rate = len > 0.01 ? accel : friction;
+    this.vx += (targetX - this.vx) * Math.min(1, rate * dt);
+    this.vz += (targetZ - this.vz) * Math.min(1, rate * dt);
+
+    if (input.pressed('Space')) this.jumpBuffer = 0.12;
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (this.onGround && this.jumpBuffer > 0) {
+      this.vy = jump;
+      this.jumpBuffer = 0;
+      this.onGround = false;
+    }
+
+    this.vy -= gravity * dt;
+    if (this.vy < -42) this.vy = -42;
+
+    this.moveAxis('x', this.vx * dt);
+    this.moveAxis('z', this.vz * dt);
+    this.moveAxis('y', this.vy * dt);
+
+    const groundSpeed = Math.hypot(this.vx, this.vz);
+    if (this.onGround && groundSpeed > 0.6) {
+      this.bobPhase += dt * groundSpeed * 2.2;
+      this.bob = Math.min(0.045, groundSpeed * 0.006);
+    } else {
+      this.bobPhase += dt * 1.4;
+      this.bob *= 0.9;
+    }
+
+    if (this.y < -8) this.vy = Math.max(this.vy, -40);
+  }
+
+  moveAxis(axis, amount) {
+    if (amount === 0) return;
+    const r = PLAYER.radius;
+    const h = PLAYER.height;
+    if (axis === 'y') {
+      const ny = this.y + amount;
+      if (!blocked(this.world, this.x, ny, this.z, r, h)) {
+        this.y = ny;
+        this.onGround = false;
+        return;
+      }
+      if (amount < 0) {
+        this.y = Math.floor(ny) + 1 + EPS;
+        this.onGround = true;
+      } else {
+        this.y = Math.floor(ny + h) - h - EPS;
+        this.onGround = false;
+      }
+      this.vy = 0;
+      return;
+    }
+    if (axis === 'x') {
+      const nx = this.x + amount;
+      if (!blocked(this.world, nx, this.y, this.z, r, h)) {
+        this.x = nx;
+        return;
+      }
+      this.x = amount > 0 ? Math.floor(nx + r) - r - EPS : Math.floor(nx - r) + 1 + r + EPS;
+      this.vx = 0;
+      return;
+    }
+    const nz = this.z + amount;
+    if (!blocked(this.world, this.x, this.y, nz, r, h)) {
+      this.z = nz;
+      return;
+    }
+    this.z = amount > 0 ? Math.floor(nz + r) - r - EPS : Math.floor(nz - r) + 1 + r + EPS;
+    this.vz = 0;
+  }
+
+  /** DDA ray march to the first solid block within reach. */
+  target(maxDistance) {
+    const e = this.eye();
+    const d = this.forward();
+    const reach = maxDistance ?? PLAYER.reach;
+    let x = Math.floor(e.x);
+    let y = Math.floor(e.y);
+    let z = Math.floor(e.z);
+    const stepX = d.x > 0 ? 1 : -1;
+    const stepY = d.y > 0 ? 1 : -1;
+    const stepZ = d.z > 0 ? 1 : -1;
+    const tDeltaX = d.x === 0 ? Infinity : Math.abs(1 / d.x);
+    const tDeltaY = d.y === 0 ? Infinity : Math.abs(1 / d.y);
+    const tDeltaZ = d.z === 0 ? Infinity : Math.abs(1 / d.z);
+    let tMaxX = d.x === 0 ? Infinity : ((d.x > 0 ? x + 1 - e.x : e.x - x) * tDeltaX);
+    let tMaxY = d.y === 0 ? Infinity : ((d.y > 0 ? y + 1 - e.y : e.y - y) * tDeltaY);
+    let tMaxZ = d.z === 0 ? Infinity : ((d.z > 0 ? z + 1 - e.z : e.z - z) * tDeltaZ);
+    let nx = 0;
+    let ny = 0;
+    let nz = 0;
+
+    for (let i = 0; i < 128; i++) {
+      const id = this.world.get(x, y, z);
+      if (id !== AIR && isSolid(id)) {
+        return { x, y, z, nx, ny, nz, id };
+      }
+      if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+        if (tMaxX > reach) break;
+        x += stepX;
+        tMaxX += tDeltaX;
+        nx = -stepX;
+        ny = 0;
+        nz = 0;
+      } else if (tMaxY < tMaxZ) {
+        if (tMaxY > reach) break;
+        y += stepY;
+        tMaxY += tDeltaY;
+        nx = 0;
+        ny = -stepY;
+        nz = 0;
+      } else {
+        if (tMaxZ > reach) break;
+        z += stepZ;
+        tMaxZ += tDeltaZ;
+        nx = 0;
+        ny = 0;
+        nz = -stepZ;
+      }
+    }
+    return null;
+  }
 }
