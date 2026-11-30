@@ -38,6 +38,7 @@ let player = null;
 let growth = null;
 let body = null;
 let apex = null;
+let heartTimer = 0;
 let staticFrames = 0;
 
 function burst(x, y, z, color, count, speed) {
@@ -112,9 +113,11 @@ function newGame(seed) {
   state.mode = 'title';
   state.thirdPerson = false;
   apex = null;
+  heartTimer = 0;
   sparks.length = 0;
   renderer.setGolem(null);
   renderer.setEyes(null);
+  hud.setLowStack(false);
   seedAmbient();
   upload();
   syncBody();
@@ -145,6 +148,7 @@ function win() {
   if (state.mode !== 'play') return;
   state.mode = 'win';
   hud.setPlaying(false);
+  hud.setLowStack(false);
   hud.setCompass(0, 0, false);
   hud.showWin(body.size(), state.shed, state.elapsed);
   audio.win();
@@ -155,6 +159,7 @@ function lose(why) {
   if (state.mode !== 'play') return;
   state.mode = 'lose';
   hud.setPlaying(false);
+  hud.setLowStack(false);
   hud.setCompass(0, 0, false);
   hud.showLose(why, body.size());
   audio.fall();
@@ -320,6 +325,19 @@ function step(dt) {
   if (body.size() === 0) {
     crumble();
     return;
+  }
+
+  // Last block: red vignette and a heartbeat, gone the moment the stack grows.
+  const low = body.size() === 1;
+  hud.setLowStack(low);
+  if (low) {
+    heartTimer -= dt;
+    if (heartTimer <= 0) {
+      audio.heart();
+      heartTimer = 1.0;
+    }
+  } else {
+    heartTimer = 0;
   }
   updateCompass();
 

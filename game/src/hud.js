@@ -10,6 +10,7 @@ export class Hud {
     this.bodyCount = $('body-count');
     this.bodyReach = $('body-reach');
     this.bodyTop = $('body-top');
+    this.lowStack = $('lowstack');
     this.compass = $('compass');
     this.compassNeedle = $('compass-needle');
     this.compassDistance = $('compass-distance');
@@ -52,6 +53,11 @@ export class Hud {
     }
     if (rows.length === 0) rows.push('<div class="body-empty">crumbling</div>');
     this.bodyStack.innerHTML = rows.join('');
+  }
+
+  /** A red vignette while the body is down to its last block. */
+  setLowStack(active) {
+    if (this.lowStack) this.lowStack.classList.toggle('on', active);
   }
 
   setCompass(bearing, distance, active) {

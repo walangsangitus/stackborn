@@ -286,6 +286,16 @@
         color: var(--dim);
       }
       .legend b { color: var(--body); font-weight: 600; }
+      #lowstack {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.35s ease;
+        box-shadow: inset 0 0 150px 34px rgba(196, 44, 34, 0.44);
+      }
+      #lowstack.on { opacity: 1; animation: lowstack-pulse 1.15s ease-in-out infinite; }
+      @keyframes lowstack-pulse { 50% { opacity: 0.52; } }
     </style>
   </head>
   <body>
@@ -301,6 +311,7 @@
         <div class="lead"><b id="body-count">3</b> blocks · reach <b id="body-reach">4.75</b></div>
         <div id="body-stack"></div>
       </div>
+      <div id="lowstack"></div>
       <div id="crosshair"></div>
       <div id="hint">WASD walk · space jump · left click cut · right click plant</div>
       <div id="toast"></div>
