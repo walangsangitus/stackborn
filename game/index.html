@@ -31,6 +31,23 @@
       .hidden { display: none !important; }
 
       #hud { position: fixed; inset: 0; pointer-events: none; }
+      #timer {
+        position: absolute;
+        top: 18px;
+        left: 20px;
+        padding: 8px 13px 9px;
+        font-size: 17px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.08em;
+        color: #e7dfc8;
+      }
+      #timer span {
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--dim);
+        margin-right: 7px;
+      }
       .panel {
         background: var(--panel);
         border: 1px solid var(--line);
@@ -317,6 +334,7 @@
     <canvas id="gl"></canvas>
 
     <div id="hud" class="hidden">
+      <div id="timer" class="panel"><span>run</span><b id="timer-value">0:00</b></div>
       <div id="compass" class="panel hidden">
         <div id="compass-needle"></div>
         <div><span id="compass-target">crystal</span> <span id="compass-rise"></span><span id="compass-distance">0m</span></div>

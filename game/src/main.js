@@ -35,6 +35,27 @@ const state = {
   shot,
 };
 
+const BEST_KEY = 'graft.bestTime';
+
+/** Keep the fastest crystal run on this browser. */
+function recordBest(seconds) {
+  let best = 0;
+  try {
+    best = Number(localStorage.getItem(BEST_KEY)) || 0;
+  } catch {
+    best = 0;
+  }
+  if (!best || seconds < best) {
+    best = seconds;
+    try {
+      localStorage.setItem(BEST_KEY, String(Math.round(seconds)));
+    } catch {
+      // Storage can be unavailable; a run still ends with its own time.
+    }
+  }
+  return best;
+}
+
 const sparks = [];
 let world = null;
 let player = null;
@@ -130,6 +151,7 @@ function newGame(seed) {
   upload();
   syncBody();
   hud.setShards(0, world.shards.length);
+  hud.setTimer(0);
   hud.setPlaying(false);
   hud.showTitle();
   hud.setCompass(0, 0, false);
@@ -159,7 +181,7 @@ function win() {
   hud.setPlaying(false);
   hud.setLowStack(false);
   hud.setCompass(0, 0, false);
-  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed, state.shards, world.shards.length);
+  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed, state.shards, world.shards.length, recordBest(state.elapsed));
   audio.win();
   input.releaseLock();
 }
@@ -379,6 +401,7 @@ function step(dt) {
   if (state.mode !== 'play') return;
 
   state.elapsed += dt;
+  hud.setTimer(state.elapsed);
   const look = input.takeLook();
   player.look(look.x, look.y);
   player.stackSize = body.size();

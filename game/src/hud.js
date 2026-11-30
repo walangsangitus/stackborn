@@ -4,6 +4,11 @@ import { BLOCKS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 // The active effect of whatever block sits on top of the body stack.
 const PERKS = {
   moss: 'jump ×1.5',
@@ -26,6 +31,8 @@ export class Hud {
     this.compassRise = $('compass-rise');
     this.compassTarget = $('compass-target');
     this.shardCount = $('shard-count');
+    this.timerValue = $('timer-value');
+    this.lastClock = '';
     this.hint = $('hint');
     this.toastEl = $('toast');
     this.crosshair = $('crosshair');
@@ -90,6 +97,14 @@ export class Hud {
     if (this.shardCount) this.shardCount.textContent = `shards ${found}/${total}`;
   }
 
+  setTimer(seconds) {
+    if (!this.timerValue) return;
+    const text = clock(seconds);
+    if (text === this.lastClock) return;
+    this.lastClock = text;
+    this.timerValue.textContent = text;
+  }
+
   setHint(text) {
     if (!this.hint || text === this.lastHint) return;
     this.lastHint = text;
@@ -121,15 +136,16 @@ export class Hud {
     this.lose.classList.add('hidden');
   }
 
-  showWin(absorbed, shed, maxBody, seconds, shards, shardTotal) {
+  showWin(absorbed, shed, maxBody, seconds, shards, shardTotal, best) {
     this.title.classList.add('hidden');
     this.lose.classList.add('hidden');
     this.win.classList.remove('hidden');
     if (this.winStats) {
       const absorbedLabel = absorbed === 1 ? 'block' : 'blocks';
       this.winStats.textContent =
-        `${seconds.toFixed(0)}s · ${absorbed} ${absorbedLabel} absorbed · ` +
-        `${shed} shed · tallest body ${maxBody} · shards ${shards ?? 0}/${shardTotal ?? 3}`;
+        `this run ${clock(seconds)} · best ${clock(best ?? seconds)} · ` +
+        `${absorbed} ${absorbedLabel} absorbed · ${shed} shed · ` +
+        `tallest body ${maxBody} · shards ${shards ?? 0}/${shardTotal ?? 3}`;
     }
   }
 
