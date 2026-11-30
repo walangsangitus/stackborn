@@ -1,6 +1,6 @@
 // The voxel world: a floating loam island, drifting shards, and the far Emberstone.
 
-import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
+import { AIR, LOAM, SEDGE, FLINT, PITH, LANTERN, EMBER, MOSS, CRYSTAL, CRYSTAL_POS, WORLD_W, WORLD_H, WORLD_D, isSolid } from './config.js';
 import { fbm2, hash3, mulberry32 } from './random.js';
 
 export class World {
@@ -9,6 +9,7 @@ export class World {
     this.data = new Uint8Array(WORLD_W * WORLD_H * WORLD_D);
     this.dirty = true;
     this.ember = { x: 0, y: 0, z: 0 };
+    this.crystal = { x: CRYSTAL_POS.x, y: CRYSTAL_POS.y, z: CRYSTAL_POS.z };
     this.spawn = { x: 0, y: 0, z: 0 };
     this.carve();
   }
@@ -81,8 +82,24 @@ export class World {
     ];
     for (const s of shards) this.shard(s.x, s.z, s.r, s.lanterns, rnd);
 
+    // The sky-spire: a narrow needle of rock whose peak holds the crystal at y48.
+    const spireCx = CRYSTAL_POS.x;
+    const spireCz = CRYSTAL_POS.z;
+    this.island(spireCx, spireCz, 4.6, 38, 14, 3, false, rnd);
+    let spireTop = this.topAt(spireCx, spireCz);
+    if (spireTop < 0) spireTop = CRYSTAL_POS.y - 6;
+    for (let y = spireTop + 1; y <= CRYSTAL_POS.y; y++) {
+      this.set(spireCx, y, spireCz, y === CRYSTAL_POS.y ? CRYSTAL : FLINT);
+    }
+    // A few loose shards of crystal around the peak, so the summit reads from afar.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const y = CRYSTAL_POS.y;
+      if (this.get(spireCx + dx, y, spireCz + dz) === AIR) this.set(spireCx + dx, y, spireCz + dz, CRYSTAL);
+    }
+
     this.roots(homeCx, homeCz, 16.5, 3);
     this.roots(farCx, farCz, 7.5, 4);
+    this.roots(spireCx, spireCz, 4.6, 6);
     for (const s of shards) this.roots(s.x, s.z, s.r, 5);
 
     // A few buds on the home island so the first harvest is a walk, not a wait.

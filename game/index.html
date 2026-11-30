@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>Loamfall</title>
+    <title>Stackborn</title>
     <style>
       :root {
         --ink: #ece6d4;
@@ -12,6 +12,7 @@
         --seed: #cbe08a;
         --glimmer: #7fe6d1;
         --ember: #ffb877;
+        --body: #e2d6b4;
         --panel: rgba(10, 15, 20, 0.72);
         --line: rgba(200, 224, 200, 0.18);
       }
@@ -56,15 +57,95 @@
       #seed-count { color: var(--seed); }
       #glimmer-count { color: var(--glimmer); }
       #goal-count { color: var(--dim); font-size: 15px; margin-left: 3px; font-weight: 500; }
-      #glimmer-fill {
-        height: 3px;
-        margin-top: 6px;
-        width: 0%;
-        background: linear-gradient(90deg, #4fb7a6, #b8ffe9);
-        border-radius: 2px;
-        transition: width 0.25s ease-out;
+      #body-panel {
+        position: absolute;
+        top: 18px;
+        right: 20px;
+        width: 158px;
+        padding: 10px 12px 12px;
       }
-      .bar { height: 3px; margin-top: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+      #body-panel .label {
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--dim);
+        margin-bottom: 2px;
+      }
+      #body-panel .lead { font-size: 12px; color: var(--body); margin-bottom: 8px; }
+      #body-panel .lead b { color: #ffe2a8; font-weight: 650; }
+      #body-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 42vh;
+        overflow: hidden;
+        padding-top: 2px;
+        border-top: 1px solid rgba(210, 220, 200, 0.12);
+      }
+      .body-block {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        color: #b9c4b2;
+        line-height: 17px;
+        opacity: 0.72;
+      }
+      .body-block.top { opacity: 1; color: #fff0c9; }
+      .body-block.top b {
+        margin-left: auto;
+        font-size: 8.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #0d1210;
+        background: #e7cf94;
+        border-radius: 3px;
+        padding: 0 4px;
+        line-height: 13px;
+        font-weight: 700;
+      }
+      .body-block i {
+        width: 13px;
+        height: 13px;
+        border-radius: 3px;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+        flex: none;
+      }
+      .body-empty { font-size: 11px; color: #e08a7a; }
+      #compass {
+        position: absolute;
+        top: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 6px 12px 6px 8px;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #bfe9ff;
+      }
+      #compass-needle {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid rgba(191, 233, 255, 0.35);
+        position: relative;
+        transition: transform 0.12s linear;
+        flex: none;
+      }
+      #compass-needle::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 2px;
+        margin-left: -1px;
+        width: 2px;
+        height: 8px;
+        background: #bfe9ff;
+      }
+      #compass-distance { color: var(--dim); }
 
       #hint {
         position: absolute;
@@ -192,67 +273,85 @@
       #win-stats, #lose-stats { color: #cfdcc7; font-size: 14px; margin: 4px 0 18px; }
       .screen.win .card { border-color: rgba(255, 196, 130, 0.3); }
       .screen.lose .card { border-color: rgba(150, 170, 190, 0.22); }
+      .legend {
+        position: absolute;
+        left: 20px;
+        bottom: 22px;
+        display: flex;
+        gap: 14px;
+        padding: 7px 12px;
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      .legend b { color: var(--body); font-weight: 600; }
     </style>
   </head>
   <body>
     <canvas id="gl"></canvas>
 
     <div id="hud" class="hidden">
-      <div id="counters">
-        <div class="counter panel">
-          <div class="label">seeds</div>
-          <div class="value"><span id="seed-count">18</span></div>
-        </div>
-        <div class="counter panel">
-          <div class="label">glimmer</div>
-          <div class="value"><span id="glimmer-count">0</span><span id="goal-count">of 12</span></div>
-          <div class="bar"><div id="glimmer-fill"></div></div>
-        </div>
+      <div id="compass" class="panel hidden">
+        <div id="compass-needle"></div>
+        <div>crystal <span id="compass-distance">0m</span></div>
+      </div>
+      <div id="body-panel" class="panel">
+        <div class="label">your body</div>
+        <div class="lead"><b id="body-count">3</b> blocks · reach <b id="body-reach">4.75</b></div>
+        <div id="body-stack"></div>
       </div>
       <div id="crosshair"></div>
       <div id="hint">WASD walk · space jump · left click cut · right click plant</div>
       <div id="toast"></div>
+      <div class="legend panel">
+        <span>top: <b id="body-top">loam</b></span>
+        <span>mine pushes · place pops</span>
+      </div>
     </div>
 
     <div id="screen-title" class="screen title">
       <div class="card">
-        <div class="kicker">a voxel island grown, not stacked</div>
-        <h1>LOAMFALL</h1>
-        <p class="tagline">The island is alive. Plant seeds on any face and they creep into blocks.</p>
+        <div class="kicker">you are what you mine</div>
+        <h1>STACKBORN</h1>
+        <p class="tagline">Your body is a stack of the blocks you cut.</p>
         <p class="twist">
-          You cannot place a block. A seed grows a <b>limb</b>, one block per beat, budding into
-          <b>lanterns</b> of glimmer and forking where you least expect. Cut a limb to steer it.
-          <b>Gather 12 glimmer</b> and grow a path to the cold Emberstone across the void.
+          Mine a block and its type climbs onto your back; place one and the <b>top</b> block of the
+          stack is set down first. A taller body reaches farther (<b>4 + ¼ per block</b>) and takes
+          longer falls, and a block only yields when your stack is at least as hard as the
+          <b>1 · 2 · 4 · 6 · 8 · 10</b> ladder. Land too hard and the top blocks shatter off. Shed your
+          last block and you <b>crumble</b>. Carry ten blocks up the sky-spire and mine the
+          <b>crystal</b> at its peak.
         </p>
         <div class="keys">
           <span><em>W A S D</em> walk</span>
           <span><em>space</em> jump</span>
-          <span><em>left click</em> cut block</span>
-          <span><em>right click</em> plant seed</span>
+          <span><em>left click</em> mine (pushes)</span>
+          <span><em>right click</em> place (pops)</span>
           <span><em>shift</em> run</span>
           <span><em>esc</em> release cursor</span>
         </div>
         <div class="cta">click to begin</div>
-        <div class="foot">Falling into the void ends the run. Press R to root again.</div>
+        <div class="foot">The void, a long fall or an empty body ends the run. Press R to rebuild.</div>
       </div>
     </div>
 
     <div id="screen-win" class="screen win hidden">
       <div class="card">
-        <div class="kicker">the ember takes root</div>
-        <h1>It wakes</h1>
-        <p class="tagline">The Emberstone burns again, fed by the island you grew to it.</p>
+        <div class="kicker">ten blocks, one crystal</div>
+        <h1>You hold the sky</h1>
+        <p class="tagline">The crystal comes loose in your hands, and the island keeps every block you spent.</p>
         <p id="win-stats"></p>
-        <div class="cta">click to grow another</div>
+        <div class="cta">click to climb again</div>
         <div class="foot">R restarts too.</div>
       </div>
     </div>
 
     <div id="screen-lose" class="screen lose hidden">
       <div class="card">
-        <div class="kicker">the void keeps what it catches</div>
-        <h1>You fell</h1>
-        <p class="tagline">Nothing under you but dusk. The island goes on without you.</p>
+        <div class="kicker">a body is a stack</div>
+        <h1>You crumbled</h1>
+        <p class="tagline">The last block left your back, and there was nothing of you to stand on.</p>
         <p id="lose-stats"></p>
         <div class="cta">click to go again</div>
         <div class="foot">R restarts too.</div>

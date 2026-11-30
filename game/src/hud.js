@@ -1,15 +1,20 @@
-// The overlay: counters, hint line, toasts and the three screens.
+// The overlay: the body column, the hint line, toasts and the three screens.
+
+import { BLOCKS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
 export class Hud {
   constructor() {
-    this.seeds = $('seed-count');
-    this.glimmer = $('glimmer-count');
-    this.goal = $('goal-count');
+    this.bodyStack = $('body-stack');
+    this.bodyCount = $('body-count');
+    this.bodyReach = $('body-reach');
+    this.bodyTop = $('body-top');
+    this.compass = $('compass');
+    this.compassNeedle = $('compass-needle');
+    this.compassDistance = $('compass-distance');
     this.hint = $('hint');
     this.toastEl = $('toast');
-    this.progress = $('glimmer-fill');
     this.crosshair = $('crosshair');
     this.hud = $('hud');
     this.title = $('screen-title');
@@ -19,13 +24,41 @@ export class Hud {
     this.loseStats = $('lose-stats');
     this.toastTimer = 0;
     this.lastHint = '';
+    this.lastBody = '';
   }
 
-  setStats(seeds, glimmer, goal) {
-    if (this.seeds) this.seeds.textContent = String(seeds);
-    if (this.glimmer) this.glimmer.textContent = String(glimmer);
-    if (this.goal) this.goal.textContent = String(goal);
-    if (this.progress) this.progress.style.width = Math.min(100, (glimmer / goal) * 100).toFixed(1) + '%';
+  /** Rebuild the body column only when the stack really changed. */
+  setBody(stack, reach) {
+    const sig = stack.join(',');
+    if (this.bodyCount) this.bodyCount.textContent = String(stack.length);
+    if (this.bodyReach) this.bodyReach.textContent = reach.toFixed(2);
+    if (this.bodyTop) {
+      const top = BLOCKS[stack[stack.length - 1]];
+      this.bodyTop.textContent = top ? top.name : 'nothing';
+    }
+    if (!this.bodyStack || sig === this.lastBody) return;
+    this.lastBody = sig;
+    const rows = [];
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const block = BLOCKS[stack[i]];
+      const isTop = i === stack.length - 1;
+      rows.push(
+        `<div class="body-block${isTop ? ' top' : ''}">` +
+          `<i style="background:${block ? block.ink : '#333'}"></i>` +
+          `<span>${block ? block.name : 'air'}</span>` +
+          `${isTop ? '<b>top</b>' : ''}` +
+          `</div>`
+      );
+    }
+    if (rows.length === 0) rows.push('<div class="body-empty">crumbling</div>');
+    this.bodyStack.innerHTML = rows.join('');
+  }
+
+  setCompass(bearing, distance, active) {
+    if (!this.compass) return;
+    this.compass.classList.toggle('hidden', !active);
+    if (this.compassNeedle) this.compassNeedle.style.transform = `rotate(${bearing.toFixed(1)}deg)`;
+    if (this.compassDistance) this.compassDistance.textContent = Math.round(distance) + 'm';
   }
 
   setHint(text) {
@@ -59,22 +92,20 @@ export class Hud {
     this.lose.classList.add('hidden');
   }
 
-  showWin(seeds, glimmer, seconds) {
+  showWin(blocks, lost, seconds) {
     this.title.classList.add('hidden');
     this.lose.classList.add('hidden');
     this.win.classList.remove('hidden');
     if (this.winStats) {
-      this.winStats.textContent = `${glimmer} glimmer carried · ${seeds} seeds left · ${seconds.toFixed(0)}s`;
+      this.winStats.textContent = `${seconds.toFixed(0)}s · ${blocks} blocks carried · ${lost} shed on the climb`;
     }
   }
 
-  showLose(seeds, glimmer, why) {
+  showLose(why, blocks) {
     this.title.classList.add('hidden');
     this.win.classList.add('hidden');
     this.lose.classList.remove('hidden');
-    if (this.loseStats) {
-      this.loseStats.textContent = `${why} · ${glimmer} glimmer · ${seeds} seeds`;
-    }
+    if (this.loseStats) this.loseStats.textContent = `${why} · ${blocks} blocks left in the body`;
   }
 
   hideScreens() {

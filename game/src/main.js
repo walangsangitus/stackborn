@@ -1,11 +1,12 @@
-// Loamfall: the loop that ties the world, the growth, the walker and the screen together.
+// Stackborn: the loop that ties the world, the body stack, the walker and the screen together.
 
-import { AIR, EMBER, GOAL, PALETTE_HUD, blockName, CEILING } from './config.js';
+import { AIR, CRYSTAL, CEILING, BODY, BLOCKS, blockName, PALETTE_HUD } from './config.js';
 import { World } from './world.js';
 import { Renderer } from './renderer.js';
 import { Player } from './player.js';
 import { Input } from './input.js';
 import { Growth } from './growth.js';
+import { Body } from './body.js';
 import { Hud } from './hud.js';
 import { Audio } from './audio.js';
 import { buildMesh } from './mesher.js';
@@ -23,11 +24,9 @@ const seedParam = Number(params.get('seed'));
 const baseSeed = Number.isFinite(seedParam) && seedParam > 0 ? Math.floor(seedParam) : 7;
 
 const state = {
-  seeds: GOAL.startingSeeds,
-  glimmer: 0,
-  elapsed: 0,
   mode: 'title',
-  woken: false,
+  elapsed: 0,
+  shed: 0,
   shot,
 };
 
@@ -35,6 +34,8 @@ const sparks = [];
 let world = null;
 let player = null;
 let growth = null;
+let body = null;
+let apex = null;
 let staticFrames = 0;
 
 function burst(x, y, z, color, count, speed) {
@@ -51,18 +52,22 @@ function burst(x, y, z, color, count, speed) {
       vz: Math.sin(a) * Math.cos(b) * v,
       life: 0.85,
       max: 0.85,
-      size: 0.10 + Math.random() * 0.12,
+      size: 0.1 + Math.random() * 0.12,
       color,
     });
   }
   if (sparks.length > 220) sparks.splice(0, sparks.length - 220);
 }
 
+function blockColor(id) {
+  const hex = (BLOCKS[id] && BLOCKS[id].ink) || '#8a7a63';
+  return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+}
+
 function onGrow(x, y, z, id) {
-  if (Math.random() < 0.55) {
-    burst(x + 0.5, y + 0.5, z + 0.5, id === 5 ? [1, 0.78, 0.38] : [0.72, 0.9, 0.6], 5, 1.6);
+  if (Math.random() < 0.35) {
+    burst(x + 0.5, y + 0.5, z + 0.5, id === 5 ? [1, 0.78, 0.38] : [0.72, 0.9, 0.6], 4, 1.4);
   }
-  if (id === 5) audio.grow();
 }
 
 function upload() {
@@ -71,22 +76,48 @@ function upload() {
   world.dirty = false;
 }
 
+function syncBody() {
+  hud.setBody(body.list(), body.reach());
+}
+
+/** A little living growth around the home island, decor only: it can be mined like anything else. */
+function seedAmbient() {
+  const spots = [
+    [-6, 5],
+    [7, -4],
+    [2, 9],
+    [-9, -6],
+    [10, 6],
+  ];
+  for (const [ox, oz] of spots) {
+    const x = 40 + ox;
+    const z = 40 + oz;
+    const y = world.topAt(x, z);
+    if (y < 0) continue;
+    growth.plant({ x, y, z, nx: 0, ny: 1, nz: 0 });
+  }
+  for (let i = 0; i < 10; i++) growth.beat();
+  world.dirty = true;
+}
+
 function newGame(seed) {
   world = new World(seed);
   player = new Player(world);
   growth = new Growth(world, seed, onGrow);
-  state.seeds = GOAL.startingSeeds;
-  state.glimmer = 0;
+  body = new Body(BODY.start);
   state.elapsed = 0;
-  state.woken = false;
+  state.shed = 0;
   state.mode = 'title';
+  apex = null;
   sparks.length = 0;
+  seedAmbient();
   upload();
-  hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
+  syncBody();
   hud.setPlaying(false);
   hud.showTitle();
+  hud.setCompass(0, 0, false);
   hud.setHint('click to set foot on the island');
-  if (shot) stageShot(shot, { world, growth, player, hud, state });
+  if (shot) stageShot(shot, { world, growth, player, hud, state, body });
 }
 
 function beginPlay() {
@@ -95,94 +126,135 @@ function beginPlay() {
   state.mode = 'play';
   hud.hideScreens();
   hud.setPlaying(true);
-  hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
-  hud.setHint('WASD walk · space jump · left click cut · right click plant');
+  syncBody();
+  hud.setHint('left click mines onto your back · right click places the top block');
   input.requestLock();
 }
 
 function restart(seed) {
   newGame(seed);
-  if (!shot) {
-    beginPlay();
-  }
-}
-
-function wake() {
-  if (state.woken) return;
-  state.woken = true;
-  world.wakeEmber();
-  upload();
-  audio.wake();
-  burst(world.ember.x + 0.5, world.ember.y + 0.5, world.ember.z + 0.5, [1, 0.72, 0.35], 40, 4);
-  hud.toast('the Emberstone wakes', 3);
+  if (!shot) beginPlay();
 }
 
 function win() {
+  if (state.mode !== 'play') return;
   state.mode = 'win';
   hud.setPlaying(false);
-  hud.showWin(state.seeds, state.glimmer, state.elapsed);
+  hud.showWin(body.size(), state.shed, state.elapsed);
   audio.win();
   input.releaseLock();
 }
 
 function lose(why) {
+  if (state.mode !== 'play') return;
   state.mode = 'lose';
   hud.setPlaying(false);
-  hud.showLose(state.seeds, state.glimmer, why);
+  hud.showLose(why, body.size());
   audio.fall();
   input.releaseLock();
 }
 
+function crumble() {
+  hud.setBody([], 0);
+  burst(player.x, player.y + 0.8, player.z, [0.7, 0.62, 0.48], 30, 3.2);
+  lose('your body crumbled to nothing');
+}
+
+/** Mine: the block's type is pushed onto the body. Hardness gates what the body can cut. */
 function cut() {
-  const hit = player.target();
+  const hit = player.target(body.reach());
   if (!hit) return;
-  if (hit.id === EMBER) {
-    hud.toast('the Emberstone will not cut');
+  const block = BLOCKS[hit.id];
+  if (!block) return;
+  const need = block.hard || 1;
+  if (!body.canMine(block)) {
+    audio.deny();
+    hud.toast(`${block.name} needs ${need} blocks in your body — you carry ${body.size()}`, 2.4);
     return;
   }
-  const value = world.harvestValue(hit.x, hit.y, hit.z);
-  if (!value) return;
+  if (!body.push(hit.id)) {
+    hud.toast('your body is full: place something first');
+    return;
+  }
   world.set(hit.x, hit.y, hit.z, AIR);
-  state.seeds += value.seeds;
-  if (value.glimmer > 0) {
-    state.glimmer += value.glimmer;
-    audio.harvest();
-    burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [1, 0.8, 0.4], 14, 2.4);
-    hud.toast('glimmer ' + state.glimmer + ' / ' + GOAL.glimmerToWake);
-  } else {
-    audio.dig(blockName(hit.id));
-    burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [0.62, 0.54, 0.44], 9, 2.2);
+  audio.dig(block.name);
+  burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, blockColor(hit.id), 9, 2.2);
+  syncBody();
+  hud.toast(`+${block.name} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
+  if (hit.id === CRYSTAL) {
+    win();
   }
-  hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
 }
 
-function plantSeed() {
-  if (state.seeds <= 0) {
-    hud.toast('no seeds left: cut a block to find one');
-    return;
-  }
-  const hit = player.target();
-  if (!hit) {
-    hud.toast('aim at a face to plant');
-    return;
-  }
-  if (!growth.plant(hit)) {
-    hud.toast('nothing will root there');
-    return;
-  }
-  state.seeds--;
-  audio.plant();
-  burst(hit.x + 0.5 + hit.nx, hit.y + 0.5 + hit.ny, hit.z + 0.5 + hit.nz, [0.7, 0.92, 0.6], 8, 1.8);
-  hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
-  hud.setHint('watch it creep: cut a limb to steer it');
+function overlapsPlayer(x, y, z) {
+  const r = 0.3;
+  const minX = player.x - r;
+  const maxX = player.x + r;
+  const minZ = player.z - r;
+  const maxZ = player.z + r;
+  return x + 1 > minX && x < maxX && z + 1 > minZ && z < maxZ && y + 1 > player.y && y < player.y + 1.78;
 }
 
-function nearEmber() {
-  const e = world.ember;
-  const dx = player.x - (e.x + 0.5);
-  const dy = player.y - e.y;
-  const dz = player.z - (e.z + 0.5);
-  return Math.hypot(dx, dy, dz) < 3.4;
+/** Place: the top block of the body is popped and set down. The last block is your body. */
+function place() {
+  const hit = player.target(body.reach());
+  if (!hit) return;
+  if (body.size() <= 1) {
+    audio.deny();
+    hud.toast('the last block is your body — placing it would crumble you', 2.6);
+    return;
+  }
+  const px = hit.x + hit.nx;
+  const py = hit.y + hit.ny;
+  const pz = hit.z + hit.nz;
+  if (world.get(px, py, pz) !== AIR) return;
+  if (overlapsPlayer(px, py, pz)) {
+    hud.toast('step back: your own body is in the way');
+    return;
+  }
+  const id = body.pop();
+  world.set(px, py, pz, id);
+  audio.place();
+  burst(px + 0.5, py + 0.5, pz + 0.5, blockColor(id), 7, 1.6);
+  syncBody();
+  hud.toast(`-${blockName(id)} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
+}
+
+/** A landing longer than the body can absorb sheds its top blocks. */
+function checkLanding() {
+  if (!player.onGround) {
+    if (apex === null || player.y > apex) apex = player.y;
+    return;
+  }
+  if (apex === null) return;
+  const drop = apex - player.y;
+  apex = null;
+  const safe = body.fallSafe();
+  if (drop <= safe + 0.35) return;
+  const knock = Math.min(body.size(), Math.max(1, Math.round(drop - safe)));
+  const lost = body.knock(knock);
+  if (lost.length === 0) return;
+  state.shed += lost.length;
+  audio.crumble();
+  burst(player.x, player.y + 0.4, player.z, [0.68, 0.6, 0.46], 10 + lost.length * 2, 2.8);
+  syncBody();
+  if (body.size() === 0) {
+    crumble();
+    return;
+  }
+  hud.toast(`fall of ${drop.toFixed(1)}m: ${lost.length} block${lost.length > 1 ? 's' : ''} broke off`, 2);
+}
+
+function updateCompass() {
+  const c = world.crystal;
+  const dx = c.x + 0.5 - player.x;
+  const dz = c.z + 0.5 - player.z;
+  const dy = c.y + 0.5 - player.y;
+  const bearing = Math.atan2(dx, -dz);
+  let rel = bearing - player.yaw;
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
+  hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play');
 }
 
 function step(dt) {
@@ -207,26 +279,19 @@ function step(dt) {
   player.update(dt, input);
   growth.tick(dt);
   if (world.dirty) upload();
+  checkLanding();
+  if (state.mode !== 'play') return;
+  updateCompass();
 
   if (player.y < CEILING.fallBelowY) {
     lose('the void took you');
     return;
   }
 
-  if (nearEmber()) {
-    if (state.glimmer >= GOAL.glimmerToWake) {
-      wake();
-      win();
-    } else if (!state.woken) {
-      const need = GOAL.glimmerToWake - state.glimmer;
-      hud.toast('the Emberstone is cold: bring ' + need + ' more glimmer');
-    }
-  }
-
-  if (state.glimmer >= GOAL.glimmerToWake) {
-    hud.setHint('the far island calls: grow your way across');
+  if (body.size() < 10) {
+    hud.setHint(`mine to grow your body · ${body.size()}/10 blocks · hardness ladder 1·2·4·6·8·10`);
   } else {
-    hud.setHint('cut a lantern bud for glimmer · right click a face to plant');
+    hud.setHint('ten blocks: the crystal will yield now');
   }
 }
 
@@ -245,7 +310,7 @@ function onMouseDown(button) {
     return;
   }
   if (button === 0) cut();
-  if (button === 2) plantSeed();
+  if (button === 2) place();
 }
 
 input.onMouseDown = onMouseDown;
@@ -286,13 +351,20 @@ renderer.draw(player, sparks);
 requestAnimationFrame(frame);
 
 // A small handle for the page's debug line and for screenshots.
-window.loamfall = {
+window.stackborn = {
   state,
+  beginPlay,
+  cut,
+  place,
+  restart,
   get player() {
     return player;
   },
   get world() {
     return world;
+  },
+  get body() {
+    return body;
   },
   get growth() {
     return growth;

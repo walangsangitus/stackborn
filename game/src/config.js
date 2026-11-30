@@ -1,7 +1,7 @@
-// Loamfall: every tunable number and the block table, in one place.
+// Stackborn: every tunable number and the block table, in one place.
 
 export const WORLD_W = 112; // x
-export const WORLD_H = 48; // y
+export const WORLD_H = 58; // y
 export const WORLD_D = 80; // z
 
 export const AIR = 0;
@@ -10,24 +10,28 @@ export const SEDGE = 2; // the grassy crust
 export const FLINT = 3; // grey living rock
 export const PITH = 4; // what a seed grows into
 export const LANTERN = 5; // a grown bud that carries glimmer
-export const EMBER = 6; // the far heart you must wake
+export const EMBER = 6; // smouldering deep rock
 
 export const MOSS = 7; // the darker crust that patches the sedge
 
+export const CRYSTAL = 8; // the win: hardness 10
+
 // Faces are indexed in the mesher's order: +X, -X, +Y, -Y, +Z, -Z.
-// top / side / bottom name a tile in the 12-tile atlas (see renderer's buildAtlas).
+// top / side / bottom name a tile in the atlas (see renderer's buildAtlas).
+// hard is the body-stack size you need before the block can be mined.
 export const BLOCKS = [
   null,
-  { name: 'loam', top: 0, side: 0, bottom: 0, solid: true, glow: 0 },
-  { name: 'sedge', top: 1, side: 2, bottom: 0, solid: true, glow: 0 },
-  { name: 'flint', top: 3, side: 3, bottom: 3, solid: true, glow: 0 },
-  { name: 'pith', top: 5, side: 4, bottom: 4, solid: true, glow: 0 },
-  { name: 'lantern', top: 6, side: 6, bottom: 6, solid: true, glow: 1 },
-  { name: 'ember', top: 7, side: 7, bottom: 7, solid: true, glow: 1 },
-  { name: 'moss', top: 8, side: 9, bottom: 0, solid: true, glow: 0 },
+  { name: 'loam', top: 0, side: 0, bottom: 0, solid: true, glow: 0, hard: 1, ink: '#5b4636' },
+  { name: 'sedge', top: 1, side: 2, bottom: 0, solid: true, glow: 0, hard: 1, ink: '#83945a' },
+  { name: 'flint', top: 3, side: 3, bottom: 3, solid: true, glow: 0, hard: 6, ink: '#5e6b76' },
+  { name: 'pith', top: 5, side: 4, bottom: 4, solid: true, glow: 0, hard: 2, ink: '#c2d3a0' },
+  { name: 'lantern', top: 6, side: 6, bottom: 6, solid: true, glow: 1, hard: 4, ink: '#ffd27a' },
+  { name: 'ember', top: 7, side: 7, bottom: 7, solid: true, glow: 1, hard: 8, ink: '#f2703f' },
+  { name: 'moss', top: 8, side: 9, bottom: 0, solid: true, glow: 0, hard: 2, ink: '#66784a' },
+  { name: 'crystal', top: 10, side: 10, bottom: 10, solid: true, glow: 1, hard: 10, ink: '#bfe9ff' },
 ];
 
-export const ATLAS_TILES = 10;
+export const ATLAS_TILES = 11;
 
 export function isSolid(id) {
   return id !== AIR;
@@ -50,6 +54,19 @@ export const PLAYER = {
   accel: 42,
   friction: 12,
 };
+
+// The twist: you are a stack. Mining pushes a block onto your body, placing pops
+// the top one off. Every block you carry lengthens your reach and softens falls.
+export const BODY = {
+  start: 3,
+  reachBase: 4,
+  reachPerBlock: 0.25,
+  fallBase: 4,
+  fallPerBlock: 0.5,
+  maxBlocks: 32,
+};
+
+export const CRYSTAL_POS = { x: 60, z: 36, y: 48 };
 
 export const CEILING = { fallBelowY: 3 };
 

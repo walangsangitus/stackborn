@@ -1,7 +1,7 @@
-// Staged scenes for the screenshots: each one grows its own structure with the game's growth,
-// then picks a camera with a clear line of sight and flags the frame ready.
+// Staged scenes for the screenshots: each one sets a body stack, builds a little
+// structure with the same rules the player has, picks a camera and flags the frame ready.
 
-import { PLAYER, GOAL } from './config.js';
+import { PLAYER, FLINT, LOAM, MOSS, PITH, LANTERN, SEDGE, AIR, CRYSTAL } from './config.js';
 
 export const SHOT_NAMES = ['start', 'play', 'build', 'end'];
 
@@ -56,13 +56,28 @@ function findView(world, target, opts) {
   return best ? best.eye : null;
 }
 
-function growFrom(world, growth, block, dir) {
-  if (!world.solid(block.x, block.y, block.z)) return null;
-  const limb = growth.plant({ x: block.x, y: block.y, z: block.z, nx: dir[0], ny: dir[1], nz: dir[2] });
-  if (!limb) return null;
-  let guard = 0;
-  while (!limb.done && guard++ < 120) growth.beat();
-  return { x: limb.x, y: limb.y, z: limb.z };
+/** Stack blocks the way a player would: one on top of the last, each in the air cell. */
+function stackBlocks(world, x, y, z, ids) {
+  const placed = [];
+  let at = y;
+  for (const id of ids) {
+    if (world.get(x, at, z) !== AIR) break;
+    world.set(x, at, z, id);
+    placed.push({ x, y: at, z });
+    at++;
+  }
+  return placed;
+}
+
+/** A short stair of placed blocks climbing from a rim block in a direction. */
+function stair(world, start, dir, steps, ids) {
+  let at = { ...start };
+  for (let i = 0; i < steps; i++) {
+    at = { x: at.x + dir[0], y: at.y + (i % 2 === 0 ? 1 : 0), z: at.z + dir[2] };
+    const id = ids[i % ids.length];
+    if (world.get(at.x, at.y, at.z) === AIR) world.set(at.x, at.y, at.z, id);
+  }
+  return at;
 }
 
 function rimBlock(world, cx, cz, dx, dz) {
@@ -77,114 +92,89 @@ function rimBlock(world, cx, cz, dx, dz) {
   return last;
 }
 
-function grove(world, growth, cx, cz, spots) {
-  for (const [ox, oz] of spots) {
-    const x = cx + ox;
-    const z = cz + oz;
-    const y = world.topAt(x, z);
-    if (y < 0) continue;
-    growth.plant({ x, y, z, nx: 0, ny: 1, nz: 0 });
-  }
-  for (let i = 0; i < 30; i++) growth.beat();
-}
-
-function bridge(world, growth, rim, dir, hops) {
-  const tips = [];
-  let at = rim;
-  for (let i = 0; i < hops && at; i++) {
-    at = growFrom(world, growth, at, dir);
-    if (at) tips.push(at);
-  }
-  return tips;
+function setBody(hud, state, body, ids) {
+  if (body) body.stack = ids.slice();
+  if (hud) hud.setBody(ids, body ? body.reach() : 4 + 0.25 * ids.length);
 }
 
 export function stageShot(name, ctx) {
-  const { world, growth, player, hud, state } = ctx;
+  const { world, player, hud, state, body } = ctx;
   const homeX = 40;
   const homeZ = 40;
 
   if (name === 'start') {
-    grove(world, growth, homeX, homeZ, [
-      [-5, 4],
-      [3, 6],
-      [-9, -3],
-      [8, -5],
-      [-3, -8],
-      [6, 1],
-    ]);
-    const rim = rimBlock(world, homeX, homeZ, 1, 0);
-    if (rim) bridge(world, growth, rim, [1, 0, 0], 2);
-    const target = [homeX + 8, world.topAt(homeX + 8, homeZ - 4) + 3, homeZ - 4];
+    const top = world.topAt(homeX + 2, homeZ + 1);
+    if (top > 0) {
+      stackBlocks(world, homeX + 2, top + 1, homeZ + 1, [LOAM, SEDGE, FLINT]);
+      stair(world, { x: homeX + 2, y: top + 3, z: homeZ + 1 }, [1, 0, 0], 3, [MOSS, PITH, LOAM]);
+    }
+    setBody(hud, state, body, [LOAM, SEDGE, MOSS]);
+    const target = [homeX + 6, world.topAt(homeX + 6, homeZ + 2) + 4, homeZ + 2];
     const eye = findView(world, target, { radii: [26, 30, 34], lift: 7, biasY: 2 }) || [14, 46, 70];
     place(player, eye, [homeX + 4, target[1] - 2, homeZ]);
-    hud.showTitle();
-    hud.setPlaying(false);
+    if (hud) {
+      hud.setPlaying(false);
+      hud.showTitle();
+      hud.setCompass(0, 0, false);
+    }
     return;
   }
 
   if (name === 'play') {
-    grove(world, growth, homeX + 5, homeZ - 3, [
-      [-4, 5],
-      [1, 7],
-      [5, 3],
-      [-1, -1],
-      [8, -4],
-      [3, -7],
-    ]);
-    const rim = rimBlock(world, homeX, homeZ, 1, -0.12);
-    if (rim) bridge(world, growth, rim, [1, 0, 0], 2);
-    for (let i = 0; i < 10; i++) growth.beat();
-    const gx = homeX + 6;
-    const gz = homeZ - 3;
-    const target = [gx, world.topAt(gx, gz) + 4, gz];
-    const eye = findView(world, target, { radii: [10, 13, 16], lift: 1.6, biasY: -1 }) || [30, 33, 54];
-    state.seeds = 11;
-    state.glimmer = 4;
-    hud.hideScreens();
-    hud.setPlaying(true);
-    hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
-    hud.setHint('right click a face to plant · left click to cut');
+    const top = world.topAt(homeX + 4, homeZ - 2);
+    if (top > 0) {
+      stackBlocks(world, homeX + 4, top + 1, homeZ - 2, [PITH, LANTERN, MOSS, SEDGE]);
+      stair(world, { x: homeX + 4, y: top + 4, z: homeZ - 2 }, [0, 0, -1], 4, [LOAM, FLINT, LOAM, MOSS]);
+    }
+    setBody(hud, state, body, [LOAM, SEDGE, PITH, MOSS, FLINT, LANTERN]);
+    const target = [homeX + 4, world.topAt(homeX + 4, homeZ - 2) + 3.6, homeZ - 2];
+    const eye = findView(world, target, { radii: [9, 12, 15], lift: 1.4, biasY: -0.5 }) || [29, 33, 52];
     place(player, eye, target);
+    if (hud) {
+      hud.hideScreens();
+      hud.setPlaying(true);
+      hud.setHint('left click mines onto your back · right click places the top block');
+      hud.setCompass(24, 58, true);
+    }
     return;
   }
 
   if (name === 'build') {
-    const rim = rimBlock(world, homeX, homeZ, 1, -0.05);
-    const tips = rim ? bridge(world, growth, rim, [1, 0, 0], 3) : [];
-    const mid = tips[0];
-    if (mid) {
-      const up = growFrom(world, growth, mid, [0, 1, 0]);
-      if (up) growFrom(world, growth, up, [0, 0, -1]);
-      growFrom(world, growth, mid, [1, 0, 0]);
+    const rim = rimBlock(world, homeX, homeZ, 1, 0.55);
+    if (rim) stair(world, rim, [1, 0, 0], 6, [FLINT, LOAM, MOSS, SEDGE, PITH, LOAM]);
+    setBody(hud, state, body, [LOAM, MOSS, SEDGE, PITH, FLINT, LOAM, MOSS, FLINT, SEDGE]);
+    const c = world.crystal;
+    if (hud) {
+      hud.hideScreens();
+      hud.setPlaying(true);
+      hud.setHint('place the top block first · reach grows with the stack');
+      hud.setCompass(-14, Math.hypot(c.x - homeX, c.z - homeZ), true);
     }
-    for (let i = 0; i < 12; i++) growth.beat();
-    state.seeds = 7;
-    state.glimmer = 9;
-    hud.hideScreens();
-    hud.setPlaying(true);
-    hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
-    hud.setHint('prune a limb to steer where it grows');
     if (rim) {
-      const eye = [rim.x + 2.4, rim.y + 3.2, rim.z + 1.2];
-      place(player, eye, [world.ember.x + 0.5, world.ember.y + 1, world.ember.z + 0.5]);
+      const eye = [rim.x + 2.6, rim.y + 3.4, rim.z + 1.1];
+      place(player, eye, [c.x + 0.5, c.y + 0.5, c.z + 0.5]);
     }
     return;
   }
 
   if (name === 'end') {
-    const rim = rimBlock(world, homeX, homeZ, 1, 0);
-    if (rim) bridge(world, growth, rim, [1, 0, 0], 4);
-    for (let i = 0; i < 8; i++) growth.beat();
-    state.seeds = 5;
-    state.glimmer = GOAL.glimmerToWake;
-    state.elapsed = 194;
-    world.wakeEmber();
-    hud.setPlaying(false);
-    hud.setStats(state.seeds, state.glimmer, GOAL.glimmerToWake);
-    hud.showWin(state.seeds, state.glimmer, state.elapsed);
-    const e = world.ember;
-    const target = [e.x + 0.5, e.y + 1.2, e.z + 0.5];
-    const eye = findView(world, target, { radii: [7, 9], lift: 2.4, biasY: 1.2 }) || [86, 33, 48];
+    const c = world.crystal;
+    // Clear the top crystal so the scene reads as "mined".
+    let topY = c.y;
+    while (topY > 0 && world.get(c.x, topY, c.z) === CRYSTAL) {
+      world.set(c.x, topY, c.z, AIR);
+      topY--;
+    }
+    setBody(hud, state, body, [FLINT, LOAM, SEDGE, MOSS, PITH, LOAM, FLINT, SEDGE, MOSS, LOAM]);
+    state.elapsed = 231;
+    state.shed = 2;
+    if (hud) {
+      hud.setPlaying(false);
+      hud.showWin(10, 2, state.elapsed);
+      hud.setCompass(0, 0, false);
+    }
+    const target = [c.x + 0.5, c.y - 0.5, c.z + 0.5];
+    const eye = findView(world, target, { radii: [6, 8, 10], lift: 2.6, biasY: 0.6 }) || [86, 50, 56];
     place(player, eye, target);
     return;
   }

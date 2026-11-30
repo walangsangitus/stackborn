@@ -73,6 +73,21 @@ export class Audio {
     this.tone(480, 0.14, 'sine', 0.08, 620, 0.04);
   }
 
+  place() {
+    this.noise(0.09, 0.14, 1200);
+    this.tone(240, 0.07, 'triangle', 0.09, 300);
+  }
+
+  deny() {
+    this.tone(140, 0.16, 'square', 0.06, 96);
+  }
+
+  crumble() {
+    this.noise(0.32, 0.22, 700);
+    this.tone(120, 0.3, 'triangle', 0.12, 70);
+    this.tone(80, 0.36, 'sine', 0.1, 48, 0.04);
+  }
+
   grow() {
     this.tone(560, 0.07, 'sine', 0.05, 720);
   }

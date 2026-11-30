@@ -195,6 +195,21 @@ function buildAtlas() {
     const h = 3 + (x % 4 === 0 ? 1 : 0);
     px(9, x, 0, 1, h, x % 3 === 0 ? '#708452' : '#5b6b41');
   }
+  // 10 crystal: pale blue facets around a hot core
+  speckle(10, '#6f9fb8', ['#8dc3da', '#5b87a0', '#a5d7ea', '#4c7288'], 38);
+  ctx.fillStyle = '#d9f4ff';
+  ctx.beginPath();
+  ctx.moveTo(ox(10) + 8, 1);
+  ctx.lineTo(ox(10) + 13, 8);
+  ctx.lineTo(ox(10) + 8, 14);
+  ctx.lineTo(ox(10) + 3, 8);
+  ctx.closePath();
+  ctx.fill();
+  px(10, 7, 5, 2, 5, '#ffffff');
+  px(10, 5, 7, 1, 3, '#bfe9ff');
+  px(10, 10, 6, 1, 4, '#bfe9ff');
+  px(10, 0, 0, T, 1, '#3d5f74');
+  px(10, 0, T - 1, T, 1, '#3d5f74');
 
   return canvas;
 }
