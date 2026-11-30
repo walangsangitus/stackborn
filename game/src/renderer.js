@@ -87,6 +87,21 @@ void main() {
   gl_FragColor = vec4(lit, 1.0);
 }`;
 
+const VS_LINE = `
+attribute vec3 aPos;
+uniform mat4 uProj;
+uniform mat4 uView;
+void main() {
+  gl_Position = uProj * uView * vec4(aPos, 1.0);
+}`;
+
+const FS_LINE = `
+precision highp float;
+uniform vec3 uColor;
+void main() {
+  gl_FragColor = vec4(uColor, 1.0);
+}`;
+
 const VS_SPARK = `
 attribute vec3 aPos;
 attribute vec3 aColor;
@@ -324,6 +339,7 @@ export class Renderer {
     this.skyProgram = program(gl, VS_SKY, FS_SKY);
     this.worldProgram = program(gl, VS_WORLD, FS_WORLD);
     this.sparkProgram = program(gl, VS_SPARK, FS_SPARK);
+    this.lineProgram = program(gl, VS_LINE, FS_LINE);
     this.skyLoc = {
       top: gl.getUniformLocation(this.skyProgram, 'uTop'),
       mid: gl.getUniformLocation(this.skyProgram, 'uMid'),
@@ -344,6 +360,12 @@ export class Renderer {
       proj: gl.getUniformLocation(this.sparkProgram, 'uProj'),
       view: gl.getUniformLocation(this.sparkProgram, 'uView'),
     };
+    this.lineLoc = {
+      proj: gl.getUniformLocation(this.lineProgram, 'uProj'),
+      view: gl.getUniformLocation(this.lineProgram, 'uView'),
+      color: gl.getUniformLocation(this.lineProgram, 'uColor'),
+    };
+    this.targetBox = null;
 
     this.skyVao = gl.createVertexArray();
     gl.bindVertexArray(this.skyVao);
@@ -388,6 +410,17 @@ export class Renderer {
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 28, offset);
     }
     this.sparkCapacity = 0;
+
+    // The target box: a thin line cube around the block under the crosshair.
+    this.lineVao = gl.createVertexArray();
+    gl.bindVertexArray(this.lineVao);
+    this.lineBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(72), gl.DYNAMIC_DRAW);
+    const linePos = gl.getAttribLocation(this.lineProgram, 'aPos');
+    gl.enableVertexAttribArray(linePos);
+    gl.vertexAttribPointer(linePos, 3, gl.FLOAT, false, 0, 0);
+    this.lineData = new Float32Array(72);
 
     // The golem: the body stack drawn as real blocks, a second dynamic mesh.
     this.golemVao = gl.createVertexArray();
@@ -458,6 +491,11 @@ export class Renderer {
     this.lamp.on = !!on;
   }
 
+  /** The line cube around the aimed block; null hides it. */
+  setTargetBox(box) {
+    this.targetBox = box || null;
+  }
+
   draw(camera, sparks) {
     const gl = this.gl;
     this.resize();
@@ -500,9 +538,42 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLES, 0, this.golemCount);
     }
 
+    if (this.targetBox) this.drawTargetBox();
     if (sparks && sparks.length > 0) this.drawSparks(sparks);
     if (this.eyes) this.drawEyes(this.eyes);
     gl.bindVertexArray(null);
+  }
+
+  drawTargetBox() {
+    const b = this.targetBox;
+    const e = 0.012;
+    const x0 = b.x - e;
+    const y0 = b.y - e;
+    const z0 = b.z - e;
+    const x1 = b.x + 1 + e;
+    const y1 = b.y + 1 + e;
+    const z1 = b.z + 1 + e;
+    const corners = [
+      [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1],
+      [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1],
+    ];
+    const edges = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7];
+    const data = this.lineData;
+    for (let i = 0; i < edges.length; i++) {
+      const c = corners[edges[i]];
+      data[i * 3] = c[0];
+      data[i * 3 + 1] = c[1];
+      data[i * 3 + 2] = c[2];
+    }
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.useProgram(this.lineProgram);
+    gl.uniformMatrix4fv(this.lineLoc.proj, false, this.proj);
+    gl.uniformMatrix4fv(this.lineLoc.view, false, this.view);
+    gl.uniform3fv(this.lineLoc.color, b.color);
+    gl.bindVertexArray(this.lineVao);
+    gl.drawArrays(gl.LINES, 0, 24);
   }
 
   drawEyes(eyes) {

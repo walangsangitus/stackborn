@@ -152,6 +152,8 @@ function newGame(seed) {
   syncBody();
   hud.setShards(0, world.shards.length);
   hud.setTimer(0);
+  hud.setTarget(null);
+  renderer.setTargetBox(null);
   hud.setPlaying(false);
   hud.showTitle();
   hud.setCompass(0, 0, false);
@@ -321,6 +323,25 @@ function checkLanding() {
   hud.toast(`fall of ${drop.toFixed(1)}m: ${lost.length} block${lost.length > 1 ? 's' : ''} broke off`, 2);
 }
 
+function updateTarget() {
+  const hit = player.target(body.reach());
+  if (!hit) {
+    hud.setTarget(null);
+    renderer.setTargetBox(null);
+    return;
+  }
+  const block = BLOCKS[hit.id];
+  const need = block ? block.hard || 1 : 1;
+  const mineable = block ? body.canMine(block) : false;
+  hud.setTarget(`${blockName(hit.id)} · needs ${need} · you have ${body.size()}`, mineable ? 'mineable' : 'gated');
+  renderer.setTargetBox({
+    x: hit.x,
+    y: hit.y,
+    z: hit.z,
+    color: mineable ? [0.42, 0.96, 0.86] : [1, 0.4, 0.3],
+  });
+}
+
 function updateCompass() {
   const remaining = world.shards.filter((s) => !s.found);
   const wantShard = remaining.length > 0 && Math.floor(state.elapsed / 5) % 2 === 1;
@@ -398,7 +419,11 @@ function step(dt) {
     s.z += s.vz * dt;
   }
 
-  if (state.mode !== 'play') return;
+  if (state.mode !== 'play') {
+    hud.setTarget(null);
+    renderer.setTargetBox(null);
+    return;
+  }
 
   state.elapsed += dt;
   hud.setTimer(state.elapsed);
@@ -407,6 +432,7 @@ function step(dt) {
   player.stackSize = body.size();
   player.topId = body.top();
   player.update(dt, input);
+  updateTarget();
   // A tall body narrows the view; a light one widens it.
   const targetFov = 73 - Math.min(body.size(), 18) * 0.33 + (player.dash > 0 ? 9 : 0);
   player.fov += (targetFov - player.fov) * Math.min(1, dt * 4);

@@ -208,6 +208,24 @@
       }
       #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
       #crosshair::after { left: 0; top: 7px; width: 16px; height: 2px; }
+      #crosshair.mineable::before, #crosshair.mineable::after { background: rgba(127, 230, 209, 0.95); }
+      #crosshair.gated::before, #crosshair.gated::after { background: rgba(255, 122, 106, 0.95); }
+      #target-pill {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, 24px);
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: rgba(10, 15, 20, 0.8);
+        border: 1px solid rgba(200, 224, 200, 0.2);
+        font-size: 11.5px;
+        letter-spacing: 0.05em;
+        color: #cfeedd;
+        white-space: nowrap;
+      }
+      #target-pill.mineable { color: #9df0dd; border-color: rgba(127, 230, 209, 0.55); }
+      #target-pill.gated { color: #ffb2a6; border-color: rgba(255, 122, 106, 0.55); }
       #toast {
         position: absolute;
         left: 50%;
@@ -467,6 +485,7 @@
       </div>
       <div id="lowstack"></div>
       <div id="crosshair"></div>
+      <div id="target-pill" class="hidden"></div>
       <div id="hint">WASD walk · space jump · left click cut · right click plant</div>
       <div id="toast"></div>
       <div class="legend panel">

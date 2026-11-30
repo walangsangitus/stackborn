@@ -36,6 +36,8 @@ export class Hud {
     this.hint = $('hint');
     this.toastEl = $('toast');
     this.crosshair = $('crosshair');
+    this.targetPill = $('target-pill');
+    this.lastTarget = null;
     this.hud = $('hud');
     this.title = $('screen-title');
     this.win = $('screen-win');
@@ -103,6 +105,27 @@ export class Hud {
     if (text === this.lastClock) return;
     this.lastClock = text;
     this.timerValue.textContent = text;
+  }
+
+  /** The aimed block's pill and the crosshair tint; null hides both. */
+  setTarget(label, mode) {
+    const key = label ? `${label}|${mode}` : '';
+    if (key === this.lastTarget) return;
+    this.lastTarget = key;
+    if (!this.targetPill) return;
+    if (!label) {
+      this.targetPill.classList.add('hidden');
+      if (this.crosshair) this.crosshair.classList.remove('mineable', 'gated');
+      return;
+    }
+    this.targetPill.classList.remove('hidden');
+    this.targetPill.textContent = label;
+    this.targetPill.classList.toggle('mineable', mode === 'mineable');
+    this.targetPill.classList.toggle('gated', mode === 'gated');
+    if (this.crosshair) {
+      this.crosshair.classList.toggle('mineable', mode === 'mineable');
+      this.crosshair.classList.toggle('gated', mode === 'gated');
+    }
   }
 
   setHint(text) {
