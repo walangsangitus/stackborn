@@ -88,6 +88,12 @@ export class Audio {
     this.tone(80, 0.36, 'sine', 0.1, 48, 0.04);
   }
 
+  crystal() {
+    const notes = [1046, 1318, 1568, 2093];
+    notes.forEach((n, i) => this.tone(n, 0.55, 'sine', 0.07, n * 1.002, i * 0.06));
+    this.noise(0.45, 0.06, 5200);
+  }
+
   grow() {
     this.tone(560, 0.07, 'sine', 0.05, 720);
   }

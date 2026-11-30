@@ -140,6 +140,7 @@ function win() {
   if (state.mode !== 'play') return;
   state.mode = 'win';
   hud.setPlaying(false);
+  hud.setCompass(0, 0, false);
   hud.showWin(body.size(), state.shed, state.elapsed);
   audio.win();
   input.releaseLock();
@@ -149,6 +150,7 @@ function lose(why) {
   if (state.mode !== 'play') return;
   state.mode = 'lose';
   hud.setPlaying(false);
+  hud.setCompass(0, 0, false);
   hud.showLose(why, body.size());
   audio.fall();
   input.releaseLock();
@@ -182,6 +184,9 @@ function cut() {
   syncBody();
   hud.toast(`+${block.name} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
   if (hit.id === CRYSTAL) {
+    burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, [0.75, 0.93, 1], 38, 4.4);
+    audio.crystal();
+    hud.toast('the crystal comes loose', 3);
     win();
   }
 }
@@ -281,6 +286,10 @@ function step(dt) {
   if (world.dirty) upload();
   checkLanding();
   if (state.mode !== 'play') return;
+  if (body.size() === 0) {
+    crumble();
+    return;
+  }
   updateCompass();
 
   if (player.y < CEILING.fallBelowY) {
