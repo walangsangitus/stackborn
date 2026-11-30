@@ -235,6 +235,125 @@
         background: radial-gradient(120% 90% at 50% 30%, rgba(8, 12, 18, 0.16), rgba(5, 8, 13, 0.82) 78%);
         cursor: pointer;
       }
+      .screen.title {
+        padding: 24px;
+        background: radial-gradient(120% 90% at 50% 30%, rgba(8, 12, 18, 0.02), rgba(5, 8, 13, 0.58) 82%);
+      }
+      .title-wrap {
+        display: flex;
+        align-items: stretch;
+        gap: 16px;
+        width: min(940px, 96vw);
+      }
+      .title-card {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 30px 38px 32px;
+        border-radius: 20px;
+        background: rgba(9, 14, 19, 0.52);
+        border: 1px solid rgba(196, 224, 200, 0.17);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(6px);
+        text-align: center;
+      }
+      .title-card .kicker {
+        font-size: 12px;
+        letter-spacing: 0.36em;
+        color: #a5c4ae;
+        margin-bottom: 10px;
+      }
+      .title-card h1 {
+        margin: 0;
+        font-size: clamp(72px, 11.5vw, 132px);
+        line-height: 0.84;
+        letter-spacing: 0.015em;
+        font-weight: 800;
+        background: linear-gradient(180deg, #fff7df, #dbe8b8 56%, #8fbd8a);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .title-card .tagline {
+        margin: 10px 0 14px;
+        font-size: clamp(21px, 2.4vw, 30px);
+        font-weight: 650;
+        letter-spacing: 0.005em;
+        color: #f5edda;
+      }
+      .title-card .pitch {
+        margin: 0 auto 22px;
+        max-width: 48ch;
+        font-size: clamp(15px, 1.55vw, 18px);
+        line-height: 1.6;
+        color: #c6d4c2;
+        text-wrap: balance;
+      }
+      .title-card .cta {
+        align-self: center;
+        font-size: 15px;
+        padding: 13px 30px;
+        box-shadow: 0 10px 30px rgba(168, 208, 138, 0.3);
+      }
+      .control-card {
+        flex: 0 0 272px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 9px;
+        padding: 20px 22px;
+        border-radius: 18px;
+        background: rgba(9, 14, 19, 0.58);
+        border: 1px solid rgba(196, 224, 200, 0.17);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+        backdrop-filter: blur(6px);
+      }
+      .control-card .label {
+        font-size: 10px;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+        color: #8fb8a4;
+        margin-bottom: 3px;
+      }
+      .control-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: #a9b8a7;
+      }
+      .control-row em {
+        flex: 0 0 84px;
+        text-align: center;
+        font-style: normal;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: #f2ebd4;
+        background: rgba(255, 255, 255, 0.075);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 7px;
+        padding: 4px 6px;
+      }
+      @media (max-width: 740px) {
+        .title-wrap { flex-direction: column; }
+        .control-card { flex: 0 0 auto; }
+      }
+      @media (max-height: 560px) {
+        .screen.title { padding: 10px; }
+        .title-wrap { flex-direction: row; gap: 10px; width: min(940px, 98vw); }
+        .title-card { padding: 12px 20px; }
+        .title-card .kicker { font-size: 9px; margin-bottom: 4px; letter-spacing: 0.24em; }
+        .title-card h1 { font-size: clamp(48px, 9vw, 72px); }
+        .title-card .tagline { font-size: 18px; margin: 2px 0 8px; }
+        .title-card .pitch { font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; max-width: 56ch; }
+        .title-card .cta { font-size: 12px; padding: 9px 20px; }
+        .control-card { flex: 0 0 210px; padding: 12px 14px; gap: 5px; }
+        .control-card .label { font-size: 9px; }
+        .control-row { font-size: 11.5px; gap: 7px; }
+        .control-row em { flex-basis: 68px; font-size: 10.5px; padding: 2px 4px; }
+      }
       .card {
         width: min(620px, 92vw);
         padding: 34px 38px 30px;
@@ -357,30 +476,25 @@
     </div>
 
     <div id="screen-title" class="screen title">
-      <div class="card">
-        <div class="kicker">GRAFT · a voxel stack climb</div>
-        <h1>GRAFT</h1>
-        <p class="tagline">You are what you take.</p>
-        <p class="twist">
-          Mine a block and its type climbs onto your back; place one and the <b>top</b> block of the
-          stack is set down first. A taller body reaches farther (<b>4 + ¼ per block</b>) and takes
-          longer falls, and a block only yields when your stack is at least as hard as the
-          <b>1 · 2 · 4 · 6 · 8 · 10</b> ladder. Land too hard and the top blocks shatter off. Shed your
-          last block and you <b>crumble</b>. Carry ten blocks up the sky-spire and mine the
-          <b>crystal</b> at its peak. Your top block sets a perk: <b>moss</b> jumps higher,
-          <b>shimmerstone</b> lights the dark, and <b>flint</b> keeps hard falls to one block.
-        </p>
-        <div class="keys">
-          <span><em>W A S D</em> walk</span>
-          <span><em>space</em> jump</span>
-          <span><em>left click</em> mine (pushes)</span>
-          <span><em>right click</em> place (pops)</span>
-          <span><em>shift</em> run</span>
-          <span><em>Q</em> shed a block, dash</span>
-          <span><em>esc</em> release cursor</span>
+      <div class="title-wrap">
+        <div class="title-card">
+          <div class="kicker">a voxel climb of blocks</div>
+          <h1>GRAFT</h1>
+          <p class="tagline">You are what you take.</p>
+          <p class="pitch">
+            Mine a block — it joins your body. Place a block — it leaves you. Your reach grows with
+            your size; hard falls shake blocks loose.
+          </p>
+          <div class="cta">CLICK TO PLAY</div>
         </div>
-        <div class="cta">click to begin</div>
-        <div class="foot">The void, a long fall or an empty body ends the run. Press R to rebuild.</div>
+        <div class="control-card">
+          <div class="label">controls</div>
+          <div class="control-row"><em>W A S D</em><span>walk</span></div>
+          <div class="control-row"><em>mouse</em><span>look · cut / place</span></div>
+          <div class="control-row"><em>Q</em><span>shed a block, dash</span></div>
+          <div class="control-row"><em>V</em><span>third-person camera</span></div>
+          <div class="control-row"><em>R</em><span>restart</span></div>
+        </div>
       </div>
     </div>
 
