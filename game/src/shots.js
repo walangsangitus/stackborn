@@ -167,10 +167,12 @@ export function stageShot(name, ctx) {
     }
     setBody(hud, state, body, [FLINT, LOAM, SEDGE, MOSS, PITH, LOAM, FLINT, SEDGE, MOSS, LOAM]);
     state.elapsed = 231;
+    state.absorbed = 41;
     state.shed = 2;
+    state.maxBody = 14;
     if (hud) {
       hud.setPlaying(false);
-      hud.showWin(10, 2, state.elapsed);
+      hud.showWin(41, 2, 14, state.elapsed);
       hud.setCompass(0, 0, false);
     }
     const target = [c.x + 0.5, c.y - 0.5, c.z + 0.5];

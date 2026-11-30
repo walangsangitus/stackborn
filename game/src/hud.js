@@ -98,12 +98,15 @@ export class Hud {
     this.lose.classList.add('hidden');
   }
 
-  showWin(blocks, lost, seconds) {
+  showWin(absorbed, shed, maxBody, seconds) {
     this.title.classList.add('hidden');
     this.lose.classList.add('hidden');
     this.win.classList.remove('hidden');
     if (this.winStats) {
-      this.winStats.textContent = `${seconds.toFixed(0)}s · ${blocks} blocks carried · ${lost} shed on the climb`;
+      const absorbedLabel = absorbed === 1 ? 'block' : 'blocks';
+      this.winStats.textContent =
+        `${seconds.toFixed(0)}s · ${absorbed} ${absorbedLabel} absorbed · ` +
+        `${shed} shed · tallest body ${maxBody}`;
     }
   }
 

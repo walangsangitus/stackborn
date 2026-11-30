@@ -131,13 +131,19 @@ export class Player {
     };
   }
 
+  /** Heavier bodies walk slower; one block saved per loaded step. */
+  speedScale() {
+    const load = Math.min(this.stackSize || 0, 24);
+    return 1 - load * 0.012;
+  }
+
   update(dt, input) {
     const { walk, sprint, accel, friction, gravity, jump, radius, height } = PLAYER;
     const fwd = input.down('KeyW') || input.down('ArrowUp') ? 1 : 0;
     const back = input.down('KeyS') || input.down('ArrowDown') ? 1 : 0;
     const left = input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0;
     const right = input.down('KeyD') || input.down('ArrowRight') ? 1 : 0;
-    const speed = input.down('ShiftLeft') || input.down('ShiftRight') ? sprint : walk;
+    const speed = (input.down('ShiftLeft') || input.down('ShiftRight') ? sprint : walk) * this.speedScale();
 
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);

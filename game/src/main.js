@@ -27,7 +27,9 @@ const baseSeed = Number.isFinite(seedParam) && seedParam > 0 ? Math.floor(seedPa
 const state = {
   mode: 'title',
   elapsed: 0,
+  absorbed: 0,
   shed: 0,
+  maxBody: BODY.start,
   thirdPerson: false,
   shot,
 };
@@ -108,8 +110,11 @@ function newGame(seed) {
   player = new Player(world);
   growth = new Growth(world, seed, onGrow);
   body = new Body(BODY.start);
+  player.stackSize = body.size();
   state.elapsed = 0;
+  state.absorbed = 0;
   state.shed = 0;
+  state.maxBody = BODY.start;
   state.mode = 'title';
   state.thirdPerson = false;
   apex = null;
@@ -150,7 +155,7 @@ function win() {
   hud.setPlaying(false);
   hud.setLowStack(false);
   hud.setCompass(0, 0, false);
-  hud.showWin(body.size(), state.shed, state.elapsed);
+  hud.showWin(state.absorbed, state.shed, state.maxBody, state.elapsed);
   audio.win();
   input.releaseLock();
 }
@@ -189,7 +194,9 @@ function cut() {
     return;
   }
   world.set(hit.x, hit.y, hit.z, AIR);
-  audio.dig(block.name);
+  state.absorbed += 1;
+  state.maxBody = Math.max(state.maxBody, body.size());
+  audio.dig(block.name, body.size());
   burst(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, blockColor(hit.id), 9, 2.2);
   syncBody();
   hud.toast(`+${block.name} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
@@ -250,7 +257,7 @@ function checkLanding() {
   const lost = body.knock(knock);
   if (lost.length === 0) return;
   state.shed += lost.length;
-  audio.crumble();
+  audio.thud();
   burst(player.x, player.y + 0.4, player.z, [0.68, 0.6, 0.46], 10 + lost.length * 2, 2.8);
   syncBody();
   if (body.size() === 0) {
@@ -317,7 +324,11 @@ function step(dt) {
   state.elapsed += dt;
   const look = input.takeLook();
   player.look(look.x, look.y);
+  player.stackSize = body.size();
   player.update(dt, input);
+  // A tall body narrows the view; a light one widens it.
+  const targetFov = 73 - Math.min(body.size(), 18) * 0.33;
+  player.fov += (targetFov - player.fov) * Math.min(1, dt * 4);
   growth.tick(dt);
   if (world.dirty) upload();
   checkLanding();

@@ -63,9 +63,12 @@ export class Audio {
     src.start(t0);
   }
 
-  dig(kind) {
-    this.noise(0.16, 0.20, kind === 'flint' ? 1500 : 750);
-    this.tone(kind === 'flint' ? 190 : 140, 0.09, 'triangle', 0.10, 80);
+  dig(kind, stack) {
+    const lift = Math.min(stack || 0, 24);
+    this.noise(0.16, 0.2, (kind === 'flint' ? 1500 : 750) + lift * 45);
+    this.tone((kind === 'flint' ? 190 : 140) + lift * 14, 0.09, 'triangle', 0.1, 80 + lift * 10);
+    // The absorb chime climbs a whole step per block carried.
+    this.tone(520 + lift * 24, 0.12, 'sine', 0.05, 700 + lift * 26);
   }
 
   plant() {
