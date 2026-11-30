@@ -242,6 +242,26 @@
         white-space: nowrap;
       }
       #toast.show { opacity: 1; transform: translate(-50%, 0); }
+      #knock-flash {
+        position: absolute;
+        left: 50%;
+        top: 34%;
+        transform: translate(-50%, 0);
+        font-size: clamp(20px, 2.6vw, 30px);
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        color: #ff8a6a;
+        text-shadow: 0 2px 18px rgba(120, 20, 10, 0.75);
+        opacity: 0;
+        white-space: nowrap;
+      }
+      #knock-flash.show { animation: knock-flash 1.15s ease-out; }
+      @keyframes knock-flash {
+        0% { opacity: 0; transform: translate(-50%, 10px) scale(0.94); }
+        12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        68% { opacity: 1; }
+        100% { opacity: 0; transform: translate(-50%, -14px) scale(0.99); }
+      }
 
       .screen {
         position: fixed;
@@ -488,6 +508,7 @@
       <div id="target-pill" class="hidden"></div>
       <div id="hint">WASD walk · space jump · left click cut · right click plant</div>
       <div id="toast"></div>
+      <div id="knock-flash"></div>
       <div class="legend panel">
         <span>top: <b id="body-top">loam</b></span>
         <span>GRAFT · mine pushes · place pops</span>

@@ -10,7 +10,7 @@ import { Body } from './body.js';
 import { Hud } from './hud.js';
 import { Audio } from './audio.js';
 import { buildMesh } from './mesher.js';
-import { buildGolem, buildHands } from './golem.js';
+import { buildGolem, buildHands, buildDebris } from './golem.js';
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('gl');
@@ -57,6 +57,7 @@ function recordBest(seconds) {
 }
 
 const sparks = [];
+const debris = [];
 let world = null;
 let player = null;
 let growth = null;
@@ -144,6 +145,8 @@ function newGame(seed) {
   apex = null;
   heartTimer = 0;
   sparks.length = 0;
+  debris.length = 0;
+  renderer.setDebris(null);
   renderer.setGolem(null);
   renderer.setEyes(null);
   hud.setLowStack(false);
@@ -313,8 +316,27 @@ function checkLanding() {
   const lost = body.knock(stoneCap ? Math.min(knock, 1) : knock);
   if (lost.length === 0) return;
   state.shed += lost.length;
-  audio.thud();
+  audio.heavyThud(lost.length);
   burst(player.x, player.y + 0.4, player.z, [0.68, 0.6, 0.46], 10 + lost.length * 2, 2.8);
+  for (let i = 0; i < lost.length; i++) {
+    const a = (i / lost.length) * Math.PI * 2 + Math.random() * 0.7;
+    const out = 1.6 + Math.random() * 2.6;
+    debris.push({
+      x: player.x + Math.cos(a) * 0.25,
+      y: player.y + 0.5 + Math.random() * 0.7,
+      z: player.z + Math.sin(a) * 0.25,
+      vx: Math.cos(a) * out,
+      vy: 2.4 + Math.random() * 2.4,
+      vz: Math.sin(a) * out,
+      rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 9,
+      id: lost[i],
+      size: 0.24 + Math.random() * 0.12,
+      life: 3,
+    });
+  }
+  if (debris.length > 90) debris.splice(0, debris.length - 90);
+  hud.flashKnock(lost.length);
   syncBody();
   if (body.size() === 0) {
     crumble();
@@ -374,6 +396,7 @@ function updateCompass() {
 /** Keep the humanoid figure, its eyes, or the first-person hands in step with the stack. */
 function updateView() {
   renderer.setLamp(player.x, player.y + 1.2, player.z, state.mode === 'play' && body.top() === SHIMMER);
+  renderer.setDebris(debris.length ? buildDebris(debris) : null);
   const moving = state.mode === 'play' ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
   if (state.thirdPerson) {
     const cam = player.camera(true, body.size());
@@ -417,6 +440,27 @@ function step(dt) {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.z += s.vz * dt;
+  }
+
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i];
+    d.life -= dt;
+    if (d.life <= 0 || d.y < -12) {
+      debris.splice(i, 1);
+      continue;
+    }
+    d.vy -= 16 * dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.z += d.vz * dt;
+    if (d.vy < 0 && world.solid(Math.floor(d.x), Math.floor(d.y - d.size * 0.5), Math.floor(d.z))) {
+      d.y = Math.floor(d.y - d.size * 0.5) + 1 + d.size * 0.5 + 0.002;
+      d.vy = -d.vy * 0.34;
+      d.vx *= 0.62;
+      d.vz *= 0.62;
+      d.spin *= 0.7;
+    }
+    d.rot += d.spin * dt;
   }
 
   if (state.mode !== 'play') {

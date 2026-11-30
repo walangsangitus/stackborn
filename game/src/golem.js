@@ -243,6 +243,30 @@ export function buildGolem(stack, cx, feetY, cz, opts = {}) {
   return { vertices: new Float32Array(out), eyes, height: m.height };
 }
 
+/** Loose blocks knocked off the body: the same boxes, tumbling in world space. */
+export function buildDebris(cubes) {
+  const out = [];
+  const basis = { r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1] };
+  for (const c of cubes) {
+    const block = BLOCKS[c.id] || BLOCKS[1];
+    const s = c.size || 0.3;
+    emitBox(out, {
+      origin: [c.x, c.y, c.z],
+      basis,
+      center: [0, 0, 0],
+      size: [s, s, s],
+      pivot: [0, 0, 0],
+      rotX: c.rot || 0,
+      tile: block.side,
+      tileTop: block.top,
+      tileBottom: block.bottom,
+      glow: block.glow,
+      tint: [1, 1, 1],
+    });
+  }
+  return new Float32Array(out);
+}
+
 /** First-person: two small hands tinted by the TOP block, bobbing with the walk. */
 export function buildHands(stack, eye, yaw, pitch, opts = {}) {
   const out = [];

@@ -35,6 +35,7 @@ export class Hud {
     this.lastClock = '';
     this.hint = $('hint');
     this.toastEl = $('toast');
+    this.knockFlash = $('knock-flash');
     this.crosshair = $('crosshair');
     this.targetPill = $('target-pill');
     this.lastTarget = null;
@@ -139,6 +140,15 @@ export class Hud {
     this.toastEl.textContent = text;
     this.toastEl.classList.add('show');
     this.toastTimer = seconds ?? 2.2;
+  }
+
+  /** A heavy-landing banner: -N KNOCKED OFF, retriggered on each fall. */
+  flashKnock(count) {
+    if (!this.knockFlash) return;
+    this.knockFlash.textContent = `-${count} KNOCKED OFF`;
+    this.knockFlash.classList.remove('show');
+    void this.knockFlash.offsetWidth;
+    this.knockFlash.classList.add('show');
   }
 
   update(dt) {

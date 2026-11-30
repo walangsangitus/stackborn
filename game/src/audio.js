@@ -106,6 +106,13 @@ export class Audio {
     this.tone(90, 0.18, 'sine', 0.16, 52);
   }
 
+  heavyThud(count) {
+    this.noise(0.34, 0.3, 300);
+    this.tone(62, 0.32, 'sine', 0.22, 36);
+    this.tone(44, 0.42, 'sine', 0.14, 28, 0.05);
+    this.noise(0.1, 0.1 + Math.min(count || 1, 8) * 0.012, 1400, 0.06);
+  }
+
   crystal() {
     const notes = [1046, 1318, 1568, 2093];
     notes.forEach((n, i) => this.tone(n, 0.55, 'sine', 0.07, n * 1.002, i * 0.06));

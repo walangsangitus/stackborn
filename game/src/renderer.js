@@ -434,6 +434,18 @@ export class Renderer {
     }
     this.golemCount = 0;
 
+    // Debris: loose knocked-off blocks, their own dynamic mesh so the body mesh stays put.
+    this.debrisVao = gl.createVertexArray();
+    gl.bindVertexArray(this.debrisVao);
+    this.debrisBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.debrisBuffer);
+    for (const [name, size, offset] of attribs) {
+      const loc = gl.getAttribLocation(this.worldProgram, name);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+    }
+    this.debrisCount = 0;
+
     gl.bindVertexArray(null);
 
     this.texture = gl.createTexture();
@@ -476,6 +488,18 @@ export class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.golemBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
     this.golemCount = vertices.length / 10;
+  }
+
+  /** The tumbling knocked-off blocks, or null to clear them. */
+  setDebris(vertices) {
+    const gl = this.gl;
+    if (!vertices || vertices.length === 0) {
+      this.debrisCount = 0;
+      return;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.debrisBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+    this.debrisCount = vertices.length / 10;
   }
 
   /** Two glowing eye points on the top body block. */
@@ -536,6 +560,11 @@ export class Renderer {
     if (this.golemCount > 0) {
       gl.bindVertexArray(this.golemVao);
       gl.drawArrays(gl.TRIANGLES, 0, this.golemCount);
+    }
+
+    if (this.debrisCount > 0) {
+      gl.bindVertexArray(this.debrisVao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.debrisCount);
     }
 
     if (this.targetBox) this.drawTargetBox();
