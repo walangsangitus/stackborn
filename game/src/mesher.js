@@ -20,7 +20,7 @@ const CORNERS = [
   [1, 1],
   [0, 1],
 ];
-const FLOATS_PER_VERTEX = 7;
+const FLOATS_PER_VERTEX = 10;
 
 function faceBasis(n) {
   if (n[0] !== 0) return { base: [n[0] > 0 ? 1 : 0, 0, 0], t1: [0, 0, 1], t2: [0, 1, 0] };
@@ -40,9 +40,9 @@ class FloatSink {
     this.length = 0;
   }
 
-  push7(a, b, c, d, e, f, g) {
-    if (this.length + 7 > this.data.length) {
-      const bigger = new Float32Array(Math.max(this.data.length * 2, this.length + 7));
+  push(a, b, c, d, e, f, g, h, i9, j) {
+    if (this.length + 10 > this.data.length) {
+      const bigger = new Float32Array(Math.max(this.data.length * 2, this.length + 10));
       bigger.set(this.data);
       this.data = bigger;
     }
@@ -55,7 +55,10 @@ class FloatSink {
     d2[i + 4] = e;
     d2[i + 5] = f;
     d2[i + 6] = g;
-    this.length = i + 7;
+    d2[i + 7] = h;
+    d2[i + 8] = i9;
+    d2[i + 9] = j;
+    this.length = i + 10;
   }
 
   result() {
@@ -124,7 +127,7 @@ export function buildMesh(world) {
             const light = shade * AO_SHADE[ao[c]];
             const u = u0 + (u1 - u0) * c1;
             const v = 0.04 + 0.92 * (1 - c2);
-            sink.push7(px, py, pz, light, glow, u, v);
+            sink.push(px, py, pz, light, glow, 1, 1, 1, u, v);
           }
           faces++;
         }

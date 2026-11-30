@@ -31,7 +31,7 @@ export const BLOCKS = [
   { name: 'crystal', top: 10, side: 10, bottom: 10, solid: true, glow: 1, hard: 10, ink: '#bfe9ff' },
 ];
 
-export const ATLAS_TILES = 11;
+export const ATLAS_TILES = 12;
 
 export function isSolid(id) {
   return id !== AIR;

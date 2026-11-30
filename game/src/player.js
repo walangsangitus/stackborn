@@ -103,9 +103,10 @@ export class Player {
     const fy = Math.sin(this.pitch);
     const fz = -Math.cos(this.yaw) * cp;
     const stack = Math.max(0, stackSize || 0);
-    const targetY = this.y + Math.min(stack, 9) * 0.5 + 0.7;
+    const figH = 1.28 + 0.105 * Math.min(stack, 20) + Math.max(0, stack - 20) * 0.03;
+    const targetY = this.y + figH * 0.55;
     const target = { x: this.x, y: targetY, z: this.z };
-    const want = 4.6 + stack * 0.26;
+    const want = 3.4 + figH * 1.25;
     let dist = want;
     // Pull the camera in rather than let it sit inside terrain.
     for (let d = 0.6; d <= want; d += 0.2) {

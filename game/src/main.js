@@ -10,7 +10,7 @@ import { Body } from './body.js';
 import { Hud } from './hud.js';
 import { Audio } from './audio.js';
 import { buildMesh } from './mesher.js';
-import { buildGolem } from './golem.js';
+import { buildGolem, buildHands } from './golem.js';
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('gl');
@@ -281,30 +281,37 @@ function updateCompass() {
   hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play', rise);
 }
 
-/** Keep the third-person golem and its two eyes in step with the body stack. */
+/** Keep the humanoid figure, its eyes, or the first-person hands in step with the stack. */
 function updateView() {
-  if (!state.thirdPerson) {
+  const moving = state.mode === 'play' ? Math.min(1, Math.hypot(player.vx, player.vz) / 4.5) : 0;
+  if (state.thirdPerson) {
+    const cam = player.camera(true, body.size());
+    const fx = Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const eyeSide = (cam.x - player.x) * fx + (cam.z - player.z) * fz > 0 ? 1 : -1;
+    const fig = buildGolem(body.list(), player.x, player.y, player.z, {
+      yaw: player.yaw,
+      walk: player.bobPhase,
+      moving,
+      time: state.elapsed,
+      eyeSide,
+    });
+    renderer.setGolem(fig.vertices);
+    renderer.setEyes(fig.eyes);
+    return;
+  }
+  renderer.setEyes(null);
+  if (state.mode === 'play') {
+    renderer.setGolem(
+      buildHands(body.list(), player.camera(false, body.size()), player.yaw, player.pitch, {
+        walk: player.bobPhase,
+        moving,
+        time: state.elapsed,
+      })
+    );
+  } else {
     renderer.setGolem(null);
-    renderer.setEyes(null);
-    return;
   }
-  renderer.setGolem(buildGolem(body.list(), player.x, player.y, player.z));
-  const n = body.size();
-  if (n === 0) {
-    renderer.setEyes(null);
-    return;
-  }
-  const fx = Math.sin(player.yaw);
-  const fz = -Math.cos(player.yaw);
-  const rx = Math.cos(player.yaw);
-  const rz = Math.sin(player.yaw);
-  const y = player.y + n - 0.28;
-  const x = player.x + fx * 0.46;
-  const z = player.z + fz * 0.46;
-  renderer.setEyes([
-    { x: x + rx * 0.18, y, z: z + rz * 0.18, color: [1, 0.82, 0.42], size: 0.12 },
-    { x: x - rx * 0.18, y, z: z - rz * 0.18, color: [1, 0.82, 0.42], size: 0.12 },
-  ]);
 }
 
 function step(dt) {

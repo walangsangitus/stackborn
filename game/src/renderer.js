@@ -39,11 +39,13 @@ const VS_WORLD = `
 attribute vec3 aPos;
 attribute float aShade;
 attribute float aGlow;
+attribute vec3 aColor;
 attribute vec2 aUV;
 uniform mat4 uProj;
 uniform mat4 uView;
 varying float vShade;
 varying float vGlow;
+varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
 void main() {
@@ -52,6 +54,7 @@ void main() {
   vDist = length(vp.xyz);
   vShade = aShade;
   vGlow = aGlow;
+  vColor = aColor;
   vUV = aUV;
 }`;
 
@@ -59,6 +62,7 @@ const FS_WORLD = `
 precision highp float;
 varying float vShade;
 varying float vGlow;
+varying vec3 vColor;
 varying vec2 vUV;
 varying float vDist;
 uniform sampler2D uAtlas;
@@ -67,8 +71,9 @@ uniform float uFogNear;
 uniform float uFogFar;
 void main() {
   vec4 tex = texture2D(uAtlas, vUV);
-  vec3 lit = tex.rgb * vShade;
-  vec3 warm = tex.rgb * 1.5 + vec3(0.10, 0.07, 0.03);
+  vec3 base = tex.rgb * vColor;
+  vec3 lit = base * vShade;
+  vec3 warm = base * 1.5 + vec3(0.10, 0.07, 0.03);
   lit = mix(lit, warm, clamp(vGlow, 0.0, 1.0));
   float fog = smoothstep(uFogNear, uFogFar, vDist);
   lit = mix(lit, uFogColor, fog * 0.92);
@@ -210,6 +215,10 @@ function buildAtlas() {
   px(10, 10, 6, 1, 4, '#bfe9ff');
   px(10, 0, 0, T, 1, '#3d5f74');
   px(10, 0, T - 1, T, 1, '#3d5f74');
+  // 11 limb: neutral pale weave, meant to be multiplied by a stack-colour tint
+  speckle(11, '#e6dfcf', ['#d8d0bd', '#f1ebdc', '#cfc6b1', '#f7f2e4'], 52);
+  px(11, 0, 0, T, 1, '#c9c0ab');
+  px(11, 0, T - 1, T, 1, '#c9c0ab');
 
   return canvas;
 }
@@ -304,12 +313,13 @@ export class Renderer {
     gl.bindVertexArray(this.worldVao);
     this.worldBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.worldBuffer);
-    const stride = 7 * 4;
+    const stride = 10 * 4;
     const attribs = [
       ['aPos', 3, 0],
       ['aShade', 1, 12],
       ['aGlow', 1, 16],
-      ['aUV', 2, 20],
+      ['aColor', 3, 20],
+      ['aUV', 2, 32],
     ];
     for (const [name, size, offset] of attribs) {
       const loc = gl.getAttribLocation(this.worldProgram, name);
@@ -375,10 +385,10 @@ export class Renderer {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.worldBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
-    this.vertexCount = vertices.length / 7;
+    this.vertexCount = vertices.length / 10;
   }
 
-  /** The visible body: a stack of block cubes in world space, or null to hide it. */
+  /** The visible body: the humanoid figure built from the stack, or null to hide it. */
   setGolem(vertices) {
     const gl = this.gl;
     if (!vertices || vertices.length === 0) {
@@ -387,7 +397,7 @@ export class Renderer {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.golemBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
-    this.golemCount = vertices.length / 7;
+    this.golemCount = vertices.length / 10;
   }
 
   /** Two glowing eye points on the top body block. */
