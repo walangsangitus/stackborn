@@ -161,7 +161,7 @@ function newGame(seed) {
   hud.showTitle();
   hud.setCompass(0, 0, false);
   hud.setHint('click to set foot on the island');
-  if (shot) stageShot(shot, { world, growth, player, hud, state, body });
+  if (shot) stageShot(shot, { world, growth, player, hud, state, body, sparks, debris, renderer });
 }
 
 function beginPlay() {

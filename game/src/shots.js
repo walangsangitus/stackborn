@@ -3,7 +3,7 @@
 
 import { PLAYER, FLINT, LOAM, MOSS, PITH, LANTERN, SEDGE, AIR, CRYSTAL } from './config.js';
 
-export const SHOT_NAMES = ['start', 'play', 'build', 'end'];
+export const SHOT_NAMES = ['start', 'play', 'build', 'end', 'cover', 'title', 'mine', 'fall'];
 
 function place(player, eye, target) {
   player.x = eye[0];
@@ -98,9 +98,199 @@ function setBody(hud, state, body, ids) {
 }
 
 export function stageShot(name, ctx) {
-  const { world, player, hud, state, body } = ctx;
+  const { world, player, hud, state, body, sparks, debris, renderer, growth } = ctx;
   const homeX = world.home.x;
   const homeZ = world.home.z;
+
+  /** Stand the player on the highest solid in a column, facing a point. */
+  function stand(x, z, lookAt, pitchBias = 0) {
+    const top = world.topAt(Math.floor(x), Math.floor(z));
+    player.x = x;
+    player.z = z;
+    player.y = (top < 0 ? 30 : top) + 1.0;
+    player.vy = 0;
+    player.vx = 0;
+    player.vz = 0;
+    player.bob = 0;
+    player.onGround = true;
+    if (lookAt) {
+      const dx = lookAt[0] - x;
+      const dy = lookAt[1] - (player.y + 1.62);
+      const dz = lookAt[2] - z;
+      player.yaw = Math.atan2(dx, -dz);
+      player.pitch = Math.atan2(dy, Math.hypot(dx, dz)) + pitchBias;
+    }
+  }
+
+  /** A particle stream between the mined block and the body. */
+  function stream(from, to, count, colors) {
+    if (!sparks) return;
+    for (let i = 0; i < count; i++) {
+      const u = i / (count - 1);
+      const spread = 0.32 * (1 - u * 0.55);
+      sparks.push({
+        x: from[0] + (to[0] - from[0]) * u + (Math.random() - 0.5) * spread,
+        y: from[1] + (to[1] - from[1]) * u + (Math.random() - 0.5) * spread,
+        z: from[2] + (to[2] - from[2]) * u + (Math.random() - 0.5) * spread,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 9,
+        max: 9,
+        size: 0.055 + Math.random() * 0.055,
+        color: colors[i % colors.length],
+      });
+    }
+  }
+
+  function faceTo(lookAt, pitchBias = 0) {
+    const dx = lookAt[0] - player.x;
+    const dy = lookAt[1] - (player.y + 1.62);
+    const dz = lookAt[2] - player.z;
+    player.yaw = Math.atan2(dx, -dz);
+    player.pitch = Math.atan2(dy, Math.hypot(dx, dz)) + pitchBias;
+  }
+
+  if (name === 'cover') {
+    // Third person on the home rise, the golem between us and the crystal's beam.
+    const c = world.crystal;
+    stand(65.5, 44.5, null);
+    faceTo([c.x + 0.5, player.y + 1.62, c.z + 0.5]);
+    player.pitch = 0.05;
+    player.fov = 58;
+    const ids = [LOAM, SEDGE, MOSS, PITH, FLINT, LANTERN, MOSS, SEDGE, LOAM];
+    setBody(hud, state, body, ids);
+    if (growth) growth.limbs.length = 0;
+    state.thirdPerson = true;
+    state.elapsed = 96;
+    state.shards = 1;
+    state.absorbed = 23;
+    state.shed = 2;
+    if (hud) {
+      hud.hideScreens();
+      hud.setPlaying(true);
+      hud.setTimer(state.elapsed);
+      hud.setShards(1, world.shards.length);
+      hud.setHint('mine to grow your body · place to lighten it');
+      hud.setCompass((() => {
+        let rel = Math.atan2(c.x + 0.5 - player.x, -(c.z + 0.5 - player.z)) - player.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        return (rel * 180) / Math.PI;
+      })(), Math.hypot(c.x + 0.5 - player.x, c.z + 0.5 - player.z), true, '↑ ');
+    }
+    return;
+  }
+
+  if (name === 'title') {
+    const c = world.crystal;
+    stand(62.5, 62.5, null);
+    faceTo([c.x + 0.5, player.y + 1.62, c.z + 0.5]);
+    player.pitch = 0.03;
+    if (hud) {
+      hud.setPlaying(false);
+      hud.showTitle();
+      hud.setCompass(0, 0, false);
+    }
+    return;
+  }
+
+  if (name === 'mine') {
+    // First person at a three-block pillar: the aimed top block gets the cyan box
+    // and pill, and its chips stream back toward the hands.
+    const tx = 69;
+    const tz = 44;
+    const base = world.topAt(tx, tz) + 1;
+    // A short wall face to cut into: two courses, three blocks wide.
+    const wall = [
+      [SEDGE, LOAM],
+      [FLINT, FLINT],
+      [MOSS, SEDGE],
+    ];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dy = 0; dy < 2; dy++) {
+        const id = wall[dz + 1][dy];
+        if (world.get(tx, base + dy, tz + dz) !== AIR) continue;
+        world.set(tx, base + dy, tz + dz, id);
+      }
+    }
+    const targetTop = base + 1;
+    stand(65.5, 44.5, null);
+    faceTo([tx + 0.5, targetTop + 0.5, tz + 0.5]);
+    player.fov = 70;
+    setBody(hud, state, body, [LOAM, MOSS, SEDGE, PITH, LANTERN, MOSS, SEDGE, LOAM]);
+    if (growth) growth.limbs.length = 0;
+    state.thirdPerson = false;
+    state.mode = 'play';
+    state.elapsed = 128;
+    state.absorbed = 31;
+    state.shards = 1;
+    if (hud) {
+      hud.hideScreens();
+      hud.setPlaying(true);
+      hud.setTimer(state.elapsed);
+      hud.setShards(1, world.shards.length);
+    }
+    // Chips streaming from the cut face back toward the hands.
+    const fx = Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const to = [player.x + fx * 1.4, player.y + 1.25, player.z + fz * 1.4];
+    stream([tx + 0.5, targetTop + 0.55, tz + 0.5], to, 38, [
+      [0.5, 0.98, 0.9],
+      [0.83, 0.94, 0.68],
+      [0.62, 0.86, 0.76],
+    ]);
+    return;
+  }
+
+  if (name === 'fall') {
+    // A heavy landing: the body is short, its lost blocks are still in the air.
+    const c = world.crystal;
+    stand(61.5, 61.5, null);
+    faceTo([c.x + 0.5, player.y + 1.62, c.z + 0.5]);
+    player.pitch = 0.0;
+    setBody(hud, state, body, [LOAM, MOSS, SEDGE, PITH, LOAM]);
+    if (growth) growth.limbs.length = 0;
+    state.thirdPerson = true;
+    state.elapsed = 154;
+    state.absorbed = 18;
+    state.shed = 9;
+    if (hud) {
+      hud.hideScreens();
+      hud.setPlaying(true);
+      hud.setTimer(state.elapsed);
+      hud.setHint('hard falls shake blocks loose — a stone cap takes one, not all');
+    }
+    if (debris) {
+      const lostIds = [FLINT, MOSS, SEDGE, PITH, LOAM, SEDGE, MOSS];
+      for (let i = 0; i < lostIds.length; i++) {
+        const a = (i / lostIds.length) * Math.PI * 2 + 0.4;
+        const r = 0.9 + (i % 3) * 0.55;
+        debris.push({
+          x: player.x + Math.cos(a) * r,
+          y: player.y + 0.7 + (i % 4) * 0.42,
+          z: player.z + Math.sin(a) * r,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          rot: i * 1.1,
+          spin: 0,
+          id: lostIds[i],
+          size: 0.26 + (i % 3) * 0.03,
+          life: 9,
+        });
+      }
+    }
+    // Hold the banner rather than let its 1.15s animation race the screenshot.
+    const flash = typeof document !== 'undefined' ? document.getElementById('knock-flash') : null;
+    if (flash) {
+      flash.textContent = '-7 KNOCKED OFF';
+      flash.style.animation = 'none';
+      flash.style.opacity = '1';
+      flash.style.transform = 'translate(-50%, 0)';
+    }
+    return;
+  }
 
   if (name === 'start') {
     const top = world.topAt(homeX + 2, homeZ + 1);
