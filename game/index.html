@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="GRAFT: a voxel climb where you are what you take." />
     <link rel="icon" href="data:," />
     <title>GRAFT</title>
     <style>
@@ -488,6 +489,8 @@
     </style>
   </head>
   <body>
+    <!-- One canvas and five overlays. src/main.js binds every id below; a ?shot=NAME in the
+         query string stages a scene and sets window.__shotReady once its frames have drawn. -->
     <canvas id="gl"></canvas>
 
     <div id="hud" class="hidden">
