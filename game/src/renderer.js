@@ -334,6 +334,18 @@ export class Renderer {
     }
     this.sparkCapacity = 0;
 
+    // The golem: the body stack drawn as real blocks, a second dynamic mesh.
+    this.golemVao = gl.createVertexArray();
+    gl.bindVertexArray(this.golemVao);
+    this.golemBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.golemBuffer);
+    for (const [name, size, offset] of attribs) {
+      const loc = gl.getAttribLocation(this.worldProgram, name);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+    }
+    this.golemCount = 0;
+
     gl.bindVertexArray(null);
 
     this.texture = gl.createTexture();
@@ -364,6 +376,23 @@ export class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.worldBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
     this.vertexCount = vertices.length / 7;
+  }
+
+  /** The visible body: a stack of block cubes in world space, or null to hide it. */
+  setGolem(vertices) {
+    const gl = this.gl;
+    if (!vertices || vertices.length === 0) {
+      this.golemCount = 0;
+      return;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.golemBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+    this.golemCount = vertices.length / 7;
+  }
+
+  /** Two glowing eye points on the top body block. */
+  setEyes(eyes) {
+    this.eyes = eyes && eyes.length ? eyes : null;
   }
 
   draw(camera, sparks) {
@@ -401,12 +430,32 @@ export class Renderer {
     gl.bindVertexArray(this.worldVao);
     gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
 
+    if (this.golemCount > 0) {
+      gl.bindVertexArray(this.golemVao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.golemCount);
+    }
+
     if (sparks && sparks.length > 0) this.drawSparks(sparks);
+    if (this.eyes) this.drawEyes(this.eyes);
     gl.bindVertexArray(null);
   }
 
+  drawEyes(eyes) {
+    const data = new Float32Array(eyes.length * 7);
+    for (let i = 0; i < eyes.length; i++) {
+      const e = eyes[i];
+      data[i * 7 + 0] = e.x;
+      data[i * 7 + 1] = e.y;
+      data[i * 7 + 2] = e.z;
+      data[i * 7 + 3] = e.color[0];
+      data[i * 7 + 4] = e.color[1];
+      data[i * 7 + 5] = e.color[2];
+      data[i * 7 + 6] = e.size;
+    }
+    this.blitPoints(data, eyes.length);
+  }
+
   drawSparks(sparks) {
-    const gl = this.gl;
     const data = new Float32Array(sparks.length * 7);
     for (let i = 0; i < sparks.length; i++) {
       const s = sparks[i];
@@ -418,6 +467,11 @@ export class Renderer {
       data[i * 7 + 5] = s.color[2];
       data[i * 7 + 6] = s.size;
     }
+    this.blitPoints(data, sparks.length);
+  }
+
+  blitPoints(data, count) {
+    const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sparkBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
     gl.enable(gl.BLEND);
@@ -427,7 +481,7 @@ export class Renderer {
     gl.uniformMatrix4fv(this.sparkLoc.proj, false, this.proj);
     gl.uniformMatrix4fv(this.sparkLoc.view, false, this.view);
     gl.bindVertexArray(this.sparkVao);
-    gl.drawArrays(gl.POINTS, 0, sparks.length);
+    gl.drawArrays(gl.POINTS, 0, count);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }

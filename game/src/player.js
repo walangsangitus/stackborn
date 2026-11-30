@@ -43,12 +43,35 @@ export class Player {
   spawn() {
     const s = this.world.spawn;
     this.x = s.x;
-    this.y = s.y;
     this.z = s.z;
+    // Feet always rest on the highest solid block of the spawn column, never inside it.
+    const top = this.world.topAt(Math.floor(this.x), Math.floor(this.z));
+    this.y = (top >= 0 ? top + 1 : 0) + 0.02;
     this.vx = this.vy = this.vz = 0;
     this.yaw = -0.55;
     this.pitch = -0.12;
-    this.onGround = false;
+    this.onGround = top >= 0;
+    this.unstuck();
+  }
+
+  /** Safety net: if world edits or growth leave the body inside a block, lift it out. */
+  unstuck() {
+    const r = PLAYER.radius;
+    const h = PLAYER.height;
+    if (!blocked(this.world, this.x, this.y, this.z, r, h)) return false;
+    for (let i = 0; i < 80; i++) {
+      this.y += 0.25;
+      if (!blocked(this.world, this.x, this.y, this.z, r, h)) {
+        if (this.vy < 0) this.vy = 0;
+        this.onGround = false;
+        return true;
+      }
+    }
+    const top = this.world.topAt(Math.floor(this.x), Math.floor(this.z));
+    this.y = (top >= 0 ? top + 1 : 0) + 0.02;
+    this.vy = 0;
+    this.onGround = top >= 0;
+    return true;
   }
 
   look(dx, dy, sensitivity) {
@@ -69,6 +92,43 @@ export class Player {
   forward() {
     const cp = Math.cos(this.pitch);
     return { x: Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * cp };
+  }
+
+  /** The camera origin: the eye, never the feet. Used by the renderer and the third-person rig. */
+  camera(thirdPerson, stackSize) {
+    const e = this.eye();
+    if (!thirdPerson) return { x: e.x, y: e.y, z: e.z, yaw: this.yaw, pitch: this.pitch, fov: this.fov };
+    const cp = Math.cos(this.pitch);
+    const fx = Math.sin(this.yaw) * cp;
+    const fy = Math.sin(this.pitch);
+    const fz = -Math.cos(this.yaw) * cp;
+    const stack = Math.max(0, stackSize || 0);
+    const targetY = this.y + Math.min(stack, 9) * 0.5 + 0.7;
+    const target = { x: this.x, y: targetY, z: this.z };
+    const want = 4.6 + stack * 0.26;
+    let dist = want;
+    // Pull the camera in rather than let it sit inside terrain.
+    for (let d = 0.6; d <= want; d += 0.2) {
+      const px = target.x - fx * d;
+      const py = target.y - fy * d;
+      const pz = target.z - fz * d;
+      if (blocked(this.world, px, py - 0.25, pz, 0.12, 0.5)) {
+        dist = Math.max(0.9, d - 0.35);
+        break;
+      }
+    }
+    const pos = { x: target.x - fx * dist, y: target.y - fy * dist, z: target.z - fz * dist };
+    const dx = target.x - pos.x;
+    const dy = target.y - pos.y;
+    const dz = target.z - pos.z;
+    return {
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      yaw: Math.atan2(dx, -dz),
+      pitch: Math.atan2(dy, Math.hypot(dx, dz)),
+      fov: this.fov,
+    };
   }
 
   update(dt, input) {
@@ -120,6 +180,7 @@ export class Player {
     }
 
     if (this.y < -8) this.vy = Math.max(this.vy, -40);
+    if (blocked(this.world, this.x, this.y, this.z, PLAYER.radius, PLAYER.height)) this.unstuck();
   }
 
   moveAxis(axis, amount) {

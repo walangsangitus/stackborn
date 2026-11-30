@@ -10,6 +10,7 @@ import { Body } from './body.js';
 import { Hud } from './hud.js';
 import { Audio } from './audio.js';
 import { buildMesh } from './mesher.js';
+import { buildGolem } from './golem.js';
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('gl');
@@ -27,6 +28,7 @@ const state = {
   mode: 'title',
   elapsed: 0,
   shed: 0,
+  thirdPerson: false,
   shot,
 };
 
@@ -108,8 +110,11 @@ function newGame(seed) {
   state.elapsed = 0;
   state.shed = 0;
   state.mode = 'title';
+  state.thirdPerson = false;
   apex = null;
   sparks.length = 0;
+  renderer.setGolem(null);
+  renderer.setEyes(null);
   seedAmbient();
   upload();
   syncBody();
@@ -262,6 +267,32 @@ function updateCompass() {
   hud.setCompass((rel * 180) / Math.PI, Math.hypot(dx, dz), state.mode === 'play');
 }
 
+/** Keep the third-person golem and its two eyes in step with the body stack. */
+function updateView() {
+  if (!state.thirdPerson) {
+    renderer.setGolem(null);
+    renderer.setEyes(null);
+    return;
+  }
+  renderer.setGolem(buildGolem(body.list(), player.x, player.y, player.z));
+  const n = body.size();
+  if (n === 0) {
+    renderer.setEyes(null);
+    return;
+  }
+  const fx = Math.sin(player.yaw);
+  const fz = -Math.cos(player.yaw);
+  const rx = Math.cos(player.yaw);
+  const rz = Math.sin(player.yaw);
+  const y = player.y + n - 0.28;
+  const x = player.x + fx * 0.46;
+  const z = player.z + fz * 0.46;
+  renderer.setEyes([
+    { x: x + rx * 0.18, y, z: z + rz * 0.18, color: [1, 0.82, 0.42], size: 0.12 },
+    { x: x - rx * 0.18, y, z: z - rz * 0.18, color: [1, 0.82, 0.42], size: 0.12 },
+  ]);
+}
+
 function step(dt) {
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
@@ -334,6 +365,10 @@ window.addEventListener('keydown', (e) => {
     hud.toast(muted ? 'sound off' : 'sound on', 1.2);
   }
   if (e.code === 'KeyR' && (state.mode === 'win' || state.mode === 'lose')) restart(baseSeed + 1);
+  if (e.code === 'KeyV') {
+    state.thirdPerson = !state.thirdPerson;
+    hud.toast(state.thirdPerson ? 'third person: your body is a stack' : 'first person', 1.4);
+  }
 });
 
 let last = performance.now();
@@ -342,12 +377,14 @@ function frame(now) {
   last = now;
   if (shot) {
     step(Math.min(dt, 0.016));
-    renderer.draw(player, sparks);
+    updateView();
+    renderer.draw(player.camera(state.thirdPerson, body.size()), sparks);
     if (staticFrames++ > 2) window.__shotReady = true;
   } else {
     step(dt);
     hud.update(dt);
-    renderer.draw(player, sparks);
+    updateView();
+    renderer.draw(player.camera(state.thirdPerson, body.size()), sparks);
   }
   input.endFrame();
   requestAnimationFrame(frame);
@@ -356,7 +393,8 @@ function frame(now) {
 window.addEventListener('resize', () => renderer.resize());
 
 newGame(baseSeed);
-renderer.draw(player, sparks);
+updateView();
+renderer.draw(player.camera(state.thirdPerson, body.size()), sparks);
 requestAnimationFrame(frame);
 
 // A small handle for the page's debug line and for screenshots.
@@ -377,6 +415,9 @@ window.stackborn = {
   },
   get growth() {
     return growth;
+  },
+  get renderer() {
+    return renderer;
   },
   colors: PALETTE_HUD,
 };
