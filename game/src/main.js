@@ -243,6 +243,22 @@ function place() {
   hud.toast(`-${blockName(id)} · body ${body.size()} · reach ${body.reach().toFixed(2)}`, 1.3);
 }
 
+/** Q: shed the top block and dash forward on the freed weight for a second. */
+function shedDash() {
+  if (state.mode !== 'play') return;
+  if (body.size() <= 1) {
+    audio.deny();
+    hud.toast('the last block is your body — shedding it would crumble you', 2.4);
+    return;
+  }
+  const id = body.pop();
+  burst(player.x, player.y + 0.6, player.z, blockColor(id), 12, 3);
+  player.dashBoost();
+  audio.whoosh();
+  syncBody();
+  hud.toast(`-${blockName(id)} · shed-dash`, 1.3);
+}
+
 /** A landing longer than the body can absorb sheds its top blocks. */
 function checkLanding() {
   if (!player.onGround) {
@@ -340,7 +356,7 @@ function step(dt) {
   player.topId = body.top();
   player.update(dt, input);
   // A tall body narrows the view; a light one widens it.
-  const targetFov = 73 - Math.min(body.size(), 18) * 0.33;
+  const targetFov = 73 - Math.min(body.size(), 18) * 0.33 + (player.dash > 0 ? 9 : 0);
   player.fov += (targetFov - player.fov) * Math.min(1, dt * 4);
   growth.tick(dt);
   if (world.dirty) upload();
@@ -415,6 +431,7 @@ window.addEventListener('keydown', (e) => {
     hud.toast(muted ? 'sound off' : 'sound on', 1.2);
   }
   if (e.code === 'KeyR' && (state.mode === 'win' || state.mode === 'lose')) restart(baseSeed + 1);
+  if (e.code === 'KeyQ') shedDash();
   if (e.code === 'KeyV') {
     state.thirdPerson = !state.thirdPerson;
     hud.toast(state.thirdPerson ? 'third person: your body is a stack' : 'first person', 1.4);

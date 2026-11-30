@@ -36,6 +36,7 @@ export class Player {
     this.onGround = false;
     this.jumpBuffer = 0;
     this.topId = 0;
+    this.dash = 0;
     this.bob = 0;
     this.bobPhase = 0;
     this.spawn();
@@ -139,12 +140,21 @@ export class Player {
     return 1 - load * 0.012;
   }
 
+  /** Shedding a block throws the body forward for one second. */
+  dashBoost() {
+    this.dash = 1;
+    const burst = PLAYER.sprint * 1.15;
+    this.vx = Math.sin(this.yaw) * burst;
+    this.vz = -Math.cos(this.yaw) * burst;
+  }
+
   update(dt, input) {
     const { walk, sprint, accel, friction, gravity, jump, radius, height } = PLAYER;
     const fwd = input.down('KeyW') || input.down('ArrowUp') ? 1 : 0;
     const back = input.down('KeyS') || input.down('ArrowDown') ? 1 : 0;
     const left = input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0;
     const right = input.down('KeyD') || input.down('ArrowRight') ? 1 : 0;
+    this.dash = Math.max(0, this.dash - dt);
     const speed = (input.down('ShiftLeft') || input.down('ShiftRight') ? sprint : walk) * this.speedScale();
 
     const sin = Math.sin(this.yaw);
@@ -157,9 +167,20 @@ export class Player {
       wishZ /= len;
     }
 
-    const targetX = wishX * speed;
-    const targetZ = wishZ * speed;
-    const rate = len > 0.01 ? accel : friction;
+    // A shed-dash ignores the keys and carries the body along the look direction.
+    let targetX;
+    let targetZ;
+    let rate;
+    if (this.dash > 0) {
+      const dashSpeed = sprint * 1.85;
+      targetX = sin * dashSpeed;
+      targetZ = -cos * dashSpeed;
+      rate = 30;
+    } else {
+      targetX = wishX * speed;
+      targetZ = wishZ * speed;
+      rate = len > 0.01 ? accel : friction;
+    }
     this.vx += (targetX - this.vx) * Math.min(1, rate * dt);
     this.vz += (targetZ - this.vz) * Math.min(1, rate * dt);
 

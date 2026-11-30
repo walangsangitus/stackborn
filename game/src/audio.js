@@ -81,6 +81,11 @@ export class Audio {
     this.tone(240, 0.07, 'triangle', 0.09, 300);
   }
 
+  whoosh() {
+    this.noise(0.34, 0.15, 1900);
+    this.tone(180, 0.3, 'sine', 0.05, 430);
+  }
+
   deny() {
     this.tone(140, 0.16, 'square', 0.06, 96);
   }
