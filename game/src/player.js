@@ -140,6 +140,12 @@ export class Player {
     return 1 - load * 0.012;
   }
 
+  /** The block directly under the feet, or AIR when airborne. */
+  groundBlock() {
+    if (!this.onGround) return 0;
+    return this.world.get(Math.floor(this.x), Math.floor(this.y - 0.05), Math.floor(this.z));
+  }
+
   /** Shedding a block throws the body forward for one second. */
   dashBoost() {
     this.dash = 1;
@@ -187,7 +193,9 @@ export class Player {
     if (input.pressed('Space')) this.jumpBuffer = 0.12;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.onGround && this.jumpBuffer > 0) {
-      this.vy = jump * (this.topId === MOSS ? PERKS.mossJump : 1);
+      // A moss top or moss underfoot makes the jump springy.
+      const springy = this.topId === MOSS || this.groundBlock() === MOSS;
+      this.vy = jump * (springy ? PERKS.mossJump : 1);
       this.jumpBuffer = 0;
       this.onGround = false;
     }
