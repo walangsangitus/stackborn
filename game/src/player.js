@@ -1,19 +1,22 @@
-// The walker: keyboard movement, gravity, block collision and the block you are looking at.
+// The walker. Movement intent comes from the keyboard, gravity from the config, and every
+// displacement is settled one axis at a time against the voxel grid. The aim is a DDA march.
 
-import { PLAYER, isSolid, AIR, MOSS, PERKS } from './config.js';
+import { PLAYER, AIR, MOSS, PERKS, isSolid } from './config.js';
 
-const EPS = 0.0004;
+const SKIN = 0.0004;
+const MAX_STEP = 128;
 
-function blocked(world, x, y, z, r, h) {
-  const minX = Math.floor(x - r);
-  const maxX = Math.floor(x + r - 1e-6);
-  const minY = Math.floor(y);
-  const maxY = Math.floor(y + h - 1e-6);
-  const minZ = Math.floor(z - r);
-  const maxZ = Math.floor(z + r - 1e-6);
-  for (let by = minY; by <= maxY; by++) {
-    for (let bz = minZ; bz <= maxZ; bz++) {
-      for (let bx = minX; bx <= maxX; bx++) {
+/** Does the box standing at (x, y, z) overlap any solid voxel? */
+function overlapsSolid(world, x, y, z, radius, height) {
+  const lo = [Math.floor(x - radius), Math.floor(y), Math.floor(z - radius)];
+  const hi = [
+    Math.floor(x + radius - 1e-6),
+    Math.floor(y + height - 1e-6),
+    Math.floor(z + radius - 1e-6),
+  ];
+  for (let by = lo[1]; by <= hi[1]; by++) {
+    for (let bz = lo[2]; bz <= hi[2]; bz++) {
+      for (let bx = lo[0]; bx <= hi[0]; bx++) {
         if (isSolid(world.get(bx, by, bz))) return true;
       }
     }
@@ -21,12 +24,22 @@ function blocked(world, x, y, z, r, h) {
   return false;
 }
 
+/** Unit direction from yaw and pitch, matching the camera's convention (-Z forward). */
+function heading(yaw, pitch) {
+  const flat = Math.cos(pitch);
+  return { x: Math.sin(yaw) * flat, y: Math.sin(pitch), z: -Math.cos(yaw) * flat };
+}
+
+/** Which axis the next voxel boundary lies on: 0 = x, 1 = y, 2 = z. */
+function nearestAxis(t) {
+  if (t[0] < t[1] && t[0] < t[2]) return 0;
+  if (t[1] < t[2]) return 1;
+  return 2;
+}
+
 export class Player {
   constructor(world) {
     this.world = world;
-    this.x = 0;
-    this.y = 0;
-    this.z = 0;
     this.vx = 0;
     this.vy = 0;
     this.vz = 0;
@@ -36,117 +49,127 @@ export class Player {
     this.onGround = false;
     this.jumpBuffer = 0;
     this.topId = 0;
+    this.stackSize = 0;
     this.dash = 0;
     this.bob = 0;
     this.bobPhase = 0;
     this.spawn();
   }
 
+  /** Feet land on the highest solid block of the spawn column, never in it. */
   spawn() {
-    const s = this.world.spawn;
-    this.x = s.x;
-    this.z = s.z;
-    // Feet always rest on the highest solid block of the spawn column, never inside it.
-    const top = this.world.topAt(Math.floor(this.x), Math.floor(this.z));
-    this.y = (top >= 0 ? top + 1 : 0) + 0.02;
+    const { x, z } = this.world.spawn;
+    this.x = x;
+    this.z = z;
+    const level = this.world.topAt(Math.floor(x), Math.floor(z));
+    this.y = (level >= 0 ? level + 1 : 0) + 0.02;
     this.vx = this.vy = this.vz = 0;
     this.yaw = -0.55;
     this.pitch = -0.12;
-    this.onGround = top >= 0;
+    this.onGround = level >= 0;
     this.unstuck();
   }
 
-  /** Safety net: if world edits or growth leave the body inside a block, lift it out. */
+  /** Failsafe after world edits or growth: climb out of any block the body ended up in. */
   unstuck() {
-    const r = PLAYER.radius;
-    const h = PLAYER.height;
-    if (!blocked(this.world, this.x, this.y, this.z, r, h)) return false;
-    for (let i = 0; i < 80; i++) {
+    const free = () =>
+      !overlapsSolid(this.world, this.x, this.y, this.z, PLAYER.radius, PLAYER.height);
+    if (free()) return false;
+
+    for (let attempt = 0; attempt < 80; attempt++) {
       this.y += 0.25;
-      if (!blocked(this.world, this.x, this.y, this.z, r, h)) {
+      if (free()) {
         if (this.vy < 0) this.vy = 0;
         this.onGround = false;
         return true;
       }
     }
-    const top = this.world.topAt(Math.floor(this.x), Math.floor(this.z));
-    this.y = (top >= 0 ? top + 1 : 0) + 0.02;
+
+    const level = this.world.topAt(Math.floor(this.x), Math.floor(this.z));
+    this.y = (level >= 0 ? level + 1 : 0) + 0.02;
     this.vy = 0;
-    this.onGround = top >= 0;
+    this.onGround = level >= 0;
     return true;
   }
 
+  /** Mouse look, wrapped to a half turn either way; pitch stops just short of vertical. */
   look(dx, dy, sensitivity) {
-    const s = sensitivity ?? 0.0024;
-    this.yaw += dx * s;
-    this.pitch -= dy * s;
-    const limit = Math.PI / 2 - 0.02;
-    if (this.pitch > limit) this.pitch = limit;
-    if (this.pitch < -limit) this.pitch = -limit;
+    const scale = sensitivity ?? 0.0024;
+    this.yaw += dx * scale;
+    this.pitch -= dy * scale;
+
+    const edge = Math.PI / 2 - 0.02;
+    this.pitch = Math.max(-edge, Math.min(edge, this.pitch));
     if (this.yaw > Math.PI) this.yaw -= Math.PI * 2;
     if (this.yaw < -Math.PI) this.yaw += Math.PI * 2;
   }
 
   eye() {
-    return { x: this.x, y: this.y + PLAYER.eye + Math.sin(this.bobPhase) * this.bob, z: this.z };
+    const lift = PLAYER.eye + Math.sin(this.bobPhase) * this.bob;
+    return { x: this.x, y: this.y + lift, z: this.z };
   }
 
   forward() {
-    const cp = Math.cos(this.pitch);
-    return { x: Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * cp };
+    return heading(this.yaw, this.pitch);
   }
 
-  /** The camera origin: the eye, never the feet. Used by the renderer and the third-person rig. */
+  /** The camera origin. In third person the rig is pulled in rather than buried in terrain. */
   camera(thirdPerson, stackSize) {
-    const e = this.eye();
-    if (!thirdPerson) return { x: e.x, y: e.y, z: e.z, yaw: this.yaw, pitch: this.pitch, fov: this.fov };
-    const cp = Math.cos(this.pitch);
-    const fx = Math.sin(this.yaw) * cp;
-    const fy = Math.sin(this.pitch);
-    const fz = -Math.cos(this.yaw) * cp;
+    const eye = this.eye();
+    if (!thirdPerson) {
+      return { x: eye.x, y: eye.y, z: eye.z, yaw: this.yaw, pitch: this.pitch, fov: this.fov };
+    }
+
+    const dir = heading(this.yaw, this.pitch);
     const stack = Math.max(0, stackSize || 0);
-    const figH = 1.28 + 0.105 * Math.min(stack, 20) + Math.max(0, stack - 20) * 0.03;
-    const targetY = this.y + figH * 0.55;
-    const target = { x: this.x, y: targetY, z: this.z };
-    const want = 3.4 + figH * 1.25;
-    let dist = want;
-    // Pull the camera in rather than let it sit inside terrain.
-    for (let d = 0.6; d <= want; d += 0.2) {
-      const px = target.x - fx * d;
-      const py = target.y - fy * d;
-      const pz = target.z - fz * d;
-      if (blocked(this.world, px, py - 0.25, pz, 0.12, 0.5)) {
-        dist = Math.max(0.9, d - 0.35);
+    const figureHeight =
+      1.28 + 0.105 * Math.min(stack, 20) + Math.max(0, stack - 20) * 0.03;
+    const target = { x: this.x, y: this.y + figureHeight * 0.55, z: this.z };
+    const wanted = 3.4 + figureHeight * 1.25;
+
+    let distance = wanted;
+    for (let d = 0.6; d <= wanted; d += 0.2) {
+      const px = target.x - dir.x * d;
+      const py = target.y - dir.y * d;
+      const pz = target.z - dir.z * d;
+      if (overlapsSolid(this.world, px, py - 0.25, pz, 0.12, 0.5)) {
+        distance = Math.max(0.9, d - 0.35);
         break;
       }
     }
-    const pos = { x: target.x - fx * dist, y: target.y - fy * dist, z: target.z - fz * dist };
-    const dx = target.x - pos.x;
-    const dy = target.y - pos.y;
-    const dz = target.z - pos.z;
+
+    const x = target.x - dir.x * distance;
+    const y = target.y - dir.y * distance;
+    const z = target.z - dir.z * distance;
+    const dx = target.x - x;
+    const dy = target.y - y;
+    const dz = target.z - z;
     return {
-      x: pos.x,
-      y: pos.y,
-      z: pos.z,
+      x,
+      y,
+      z,
       yaw: Math.atan2(dx, -dz),
       pitch: Math.atan2(dy, Math.hypot(dx, dz)),
       fov: this.fov,
     };
   }
 
-  /** Heavier bodies walk slower; one block saved per loaded step. */
+  /** Each carried block slows the walk a little: a heavy body moves carefully. */
   speedScale() {
-    const load = Math.min(this.stackSize || 0, 24);
-    return 1 - load * 0.012;
+    return 1 - Math.min(this.stackSize || 0, 24) * 0.012;
   }
 
-  /** The block directly under the feet, or AIR when airborne. */
+  /** The block under the feet, or AIR while airborne. */
   groundBlock() {
-    if (!this.onGround) return 0;
-    return this.world.get(Math.floor(this.x), Math.floor(this.y - 0.05), Math.floor(this.z));
+    if (!this.onGround) return AIR;
+    return this.world.get(
+      Math.floor(this.x),
+      Math.floor(this.y - 0.05),
+      Math.floor(this.z)
+    );
   }
 
-  /** Shedding a block throws the body forward for one second. */
+  /** Shedding a block hurls the body forward along the look direction for a second. */
   dashBoost() {
     this.dash = 1;
     const burst = PLAYER.sprint * 1.15;
@@ -154,26 +177,35 @@ export class Player {
     this.vz = -Math.cos(this.yaw) * burst;
   }
 
-  update(dt, input) {
-    const { walk, sprint, accel, friction, gravity, jump, radius, height } = PLAYER;
-    const fwd = input.down('KeyW') || input.down('ArrowUp') ? 1 : 0;
-    const back = input.down('KeyS') || input.down('ArrowDown') ? 1 : 0;
-    const left = input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0;
-    const right = input.down('KeyD') || input.down('ArrowRight') ? 1 : 0;
-    this.dash = Math.max(0, this.dash - dt);
-    const speed = (input.down('ShiftLeft') || input.down('ShiftRight') ? sprint : walk) * this.speedScale();
+  /** Held keys as forward/back and strafe counts (each -1, 0 or 1). */
+  wishAxes(input) {
+    const held = (codes) => (codes.some((code) => input.down(code)) ? 1 : 0);
+    return {
+      forward: held(['KeyW', 'ArrowUp']) - held(['KeyS', 'ArrowDown']),
+      strafe: held(['KeyD', 'ArrowRight']) - held(['KeyA', 'ArrowLeft']),
+    };
+  }
 
+  update(dt, input) {
+    const { walk, sprint, accel, friction, gravity, jump } = PLAYER;
+    this.dash = Math.max(0, this.dash - dt);
+
+    const sprinting = input.down('ShiftLeft') || input.down('ShiftRight');
+    const speed = (sprinting ? sprint : walk) * this.speedScale();
+    const { forward, strafe } = this.wishAxes(input);
+
+    // Turn the intent into world space: forward is -Z, strafe is +X before the yaw rotation.
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
-    let wishX = sin * (fwd - back) + cos * (right - left);
-    let wishZ = -cos * (fwd - back) + sin * (right - left);
-    const len = Math.hypot(wishX, wishZ);
-    if (len > 1) {
-      wishX /= len;
-      wishZ /= len;
+    let wishX = sin * forward + cos * strafe;
+    let wishZ = -cos * forward + sin * strafe;
+    const wishLength = Math.hypot(wishX, wishZ);
+    if (wishLength > 1) {
+      wishX /= wishLength;
+      wishZ /= wishLength;
     }
 
-    // A shed-dash ignores the keys and carries the body along the look direction.
+    // A shed-dash overrides the keys: it drives along the look direction at a fixed rate.
     let targetX;
     let targetZ;
     let rate;
@@ -185,15 +217,15 @@ export class Player {
     } else {
       targetX = wishX * speed;
       targetZ = wishZ * speed;
-      rate = len > 0.01 ? accel : friction;
+      rate = wishLength > 0.01 ? accel : friction;
     }
-    this.vx += (targetX - this.vx) * Math.min(1, rate * dt);
-    this.vz += (targetZ - this.vz) * Math.min(1, rate * dt);
+    const blend = Math.min(1, rate * dt);
+    this.vx += (targetX - this.vx) * blend;
+    this.vz += (targetZ - this.vz) * blend;
 
     if (input.pressed('Space')) this.jumpBuffer = 0.12;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.onGround && this.jumpBuffer > 0) {
-      // A moss top or moss underfoot makes the jump springy.
       const springy = this.topId === MOSS || this.groundBlock() === MOSS;
       this.vy = jump * (springy ? PERKS.mossJump : 1);
       this.jumpBuffer = 0;
@@ -207,107 +239,90 @@ export class Player {
     this.moveAxis('z', this.vz * dt);
     this.moveAxis('y', this.vy * dt);
 
-    const groundSpeed = Math.hypot(this.vx, this.vz);
-    if (this.onGround && groundSpeed > 0.6) {
-      this.bobPhase += dt * groundSpeed * 2.2;
-      this.bob = Math.min(0.045, groundSpeed * 0.006);
+    const pace = Math.hypot(this.vx, this.vz);
+    if (this.onGround && pace > 0.6) {
+      this.bobPhase += dt * pace * 2.2;
+      this.bob = Math.min(0.045, pace * 0.006);
     } else {
       this.bobPhase += dt * 1.4;
       this.bob *= 0.9;
     }
 
     if (this.y < -8) this.vy = Math.max(this.vy, -40);
-    if (blocked(this.world, this.x, this.y, this.z, PLAYER.radius, PLAYER.height)) this.unstuck();
+    if (overlapsSolid(this.world, this.x, this.y, this.z, PLAYER.radius, PLAYER.height)) {
+      this.unstuck();
+    }
   }
 
-  moveAxis(axis, amount) {
-    if (amount === 0) return;
-    const r = PLAYER.radius;
-    const h = PLAYER.height;
+  /** Advance one axis by `delta`, then settle the body against the first block in the way. */
+  moveAxis(axis, delta) {
+    if (delta === 0) return;
+    const { radius, height } = PLAYER;
+    const next = { x: this.x, y: this.y, z: this.z };
+    next[axis] += delta;
+
+    if (!overlapsSolid(this.world, next.x, next.y, next.z, radius, height)) {
+      this[axis] = next[axis];
+      if (axis === 'y') this.onGround = false;
+      return;
+    }
+
+    const forward = delta > 0;
     if (axis === 'y') {
-      const ny = this.y + amount;
-      if (!blocked(this.world, this.x, ny, this.z, r, h)) {
-        this.y = ny;
+      if (forward) {
+        this.y = Math.floor(next.y + height) - height - SKIN;
         this.onGround = false;
-        return;
-      }
-      if (amount < 0) {
-        this.y = Math.floor(ny) + 1 + EPS;
-        this.onGround = true;
       } else {
-        this.y = Math.floor(ny + h) - h - EPS;
-        this.onGround = false;
+        this.y = Math.floor(next.y) + 1 + SKIN;
+        this.onGround = true;
       }
       this.vy = 0;
       return;
     }
-    if (axis === 'x') {
-      const nx = this.x + amount;
-      if (!blocked(this.world, nx, this.y, this.z, r, h)) {
-        this.x = nx;
-        return;
-      }
-      this.x = amount > 0 ? Math.floor(nx + r) - r - EPS : Math.floor(nx - r) + 1 + r + EPS;
-      this.vx = 0;
-      return;
+
+    if (forward) {
+      this[axis] = Math.floor(next[axis] + radius) - radius - SKIN;
+    } else {
+      this[axis] = Math.floor(next[axis] - radius) + 1 + radius + SKIN;
     }
-    const nz = this.z + amount;
-    if (!blocked(this.world, this.x, this.y, nz, r, h)) {
-      this.z = nz;
-      return;
-    }
-    this.z = amount > 0 ? Math.floor(nz + r) - r - EPS : Math.floor(nz - r) + 1 + r + EPS;
-    this.vz = 0;
+    if (axis === 'x') this.vx = 0;
+    else this.vz = 0;
   }
 
-  /** DDA ray march to the first solid block within reach. */
+  /** Grid raymarch from the eye to the first solid block within reach; null on a miss. */
   target(maxDistance) {
-    const e = this.eye();
-    const d = this.forward();
+    const origin = this.eye();
+    const dir = this.forward();
     const reach = maxDistance ?? PLAYER.reach;
-    let x = Math.floor(e.x);
-    let y = Math.floor(e.y);
-    let z = Math.floor(e.z);
-    const stepX = d.x > 0 ? 1 : -1;
-    const stepY = d.y > 0 ? 1 : -1;
-    const stepZ = d.z > 0 ? 1 : -1;
-    const tDeltaX = d.x === 0 ? Infinity : Math.abs(1 / d.x);
-    const tDeltaY = d.y === 0 ? Infinity : Math.abs(1 / d.y);
-    const tDeltaZ = d.z === 0 ? Infinity : Math.abs(1 / d.z);
-    let tMaxX = d.x === 0 ? Infinity : ((d.x > 0 ? x + 1 - e.x : e.x - x) * tDeltaX);
-    let tMaxY = d.y === 0 ? Infinity : ((d.y > 0 ? y + 1 - e.y : e.y - y) * tDeltaY);
-    let tMaxZ = d.z === 0 ? Infinity : ((d.z > 0 ? z + 1 - e.z : e.z - z) * tDeltaZ);
-    let nx = 0;
-    let ny = 0;
-    let nz = 0;
 
-    for (let i = 0; i < 128; i++) {
-      const id = this.world.get(x, y, z);
-      if (id !== AIR && isSolid(id)) {
-        return { x, y, z, nx, ny, nz, id };
-      }
-      if (tMaxX < tMaxY && tMaxX < tMaxZ) {
-        if (tMaxX > reach) break;
-        x += stepX;
-        tMaxX += tDeltaX;
-        nx = -stepX;
-        ny = 0;
-        nz = 0;
-      } else if (tMaxY < tMaxZ) {
-        if (tMaxY > reach) break;
-        y += stepY;
-        tMaxY += tDeltaY;
-        nx = 0;
-        ny = -stepY;
-        nz = 0;
-      } else {
-        if (tMaxZ > reach) break;
-        z += stepZ;
-        tMaxZ += tDeltaZ;
-        nx = 0;
-        ny = 0;
-        nz = -stepZ;
-      }
+    const cell = [Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z)];
+    const sign = [dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1];
+    const delta = [
+      dir.x === 0 ? Infinity : Math.abs(1 / dir.x),
+      dir.y === 0 ? Infinity : Math.abs(1 / dir.y),
+      dir.z === 0 ? Infinity : Math.abs(1 / dir.z),
+    ];
+    const boundary = [
+      dir.x === 0 ? Infinity : (dir.x > 0 ? cell[0] + 1 - origin.x : origin.x - cell[0]) * delta[0],
+      dir.y === 0 ? Infinity : (dir.y > 0 ? cell[1] + 1 - origin.y : origin.y - cell[1]) * delta[1],
+      dir.z === 0 ? Infinity : (dir.z > 0 ? cell[2] + 1 - origin.z : origin.z - cell[2]) * delta[2],
+    ];
+    const hit = { x: cell[0], y: cell[1], z: cell[2], nx: 0, ny: 0, nz: 0, id: AIR };
+
+    for (let step = 0; step < MAX_STEP; step++) {
+      hit.id = this.world.get(hit.x, hit.y, hit.z);
+      if (hit.id !== AIR && isSolid(hit.id)) return hit;
+
+      const axis = nearestAxis(boundary);
+      if (boundary[axis] > reach) break;
+      cell[axis] += sign[axis];
+      boundary[axis] += delta[axis];
+      hit.x = cell[0];
+      hit.y = cell[1];
+      hit.z = cell[2];
+      hit.nx = axis === 0 ? -sign[0] : 0;
+      hit.ny = axis === 1 ? -sign[1] : 0;
+      hit.nz = axis === 2 ? -sign[2] : 0;
     }
     return null;
   }
