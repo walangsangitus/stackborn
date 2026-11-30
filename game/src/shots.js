@@ -206,7 +206,9 @@ function titleScene({ world, player, hud }) {
 
 function mineScene({ world, player, hud, state, body, growth, sparks }) {
   const c = world.crystal;
-  standOn(world, player, 76.5, 53.5, null);
+  // Stand on the home crust facing the spire: the cut face is at arm's length and the
+  // void crack opens beyond it, so the frame reads as mining with the island behind it.
+  standOn(world, player, 56.5, 64.5, null);
   player.yaw = Math.atan2(c.x + 0.5 - player.x, -(c.z + 0.5 - player.z));
   player.pitch = 0;
 
